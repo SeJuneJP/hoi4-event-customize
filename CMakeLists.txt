@@ -1,0 +1,11 @@
+cmake_minimum_required(VERSION 3.21)
+project(HOI4EventPrank LANGUAGES C CXX)
+
+include(CTest)
+add_subdirectory(bridge)
+if(WIN32 AND EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/controller/CMakeLists.txt")
+    add_subdirectory(controller)
+endif()
+if(BUILD_TESTING)
+    add_subdirectory(tests)
+endif()

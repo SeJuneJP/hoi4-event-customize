@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "presets": [
+    {
+      "id": "thursday",
+      "name": "疯狂星期四外交照会",
+      "description": "从友好照会到炸鸡委员会，三道公文只有一个议题：谁请客？",
+      "slots": [
+        {"enabled": true, "mode": "fire_native", "title": "§Y疯狂星期四外交照会§!", "desc": "盟国正式提出以炸鸡换取通行权。内阁争论了六小时，终于通过决议：先确认有没有优惠券。", "options": ["批准一桶", "成立调味委员会"]},
+        {"enabled": true, "mode": "hijack_next", "title": "后勤部的最后通告", "desc": "运输队已经抵达。报告显示：炸鸡十九块，盒子二十个，随行将军一名。", "options": ["调查将军", "给盒子授勋"]},
+        {"enabled": true, "mode": "fire_native", "window_type": "news", "title": "§Y世界炸鸡条约生效§!", "desc": "各国一致承诺不得空手参加星期四峰会。条约正本一式两份，其中一份已被用来垫餐盘。", "options": ["共同举杯", "再点一份"] }
+      ]
+    },
+    {
+      "id": "backstab",
+      "name": "好友背刺紧急通电",
+      "description": "失踪的补给、来自好友的截图，以及一份格外坦诚的结案报告。",
+      "slots": [
+        {"enabled": true, "mode": "fire_native", "title": "§R好友背刺紧急通电§!", "desc": "盟友声称已发来一千箱补给。我们收到了他的聊天截图，以及一个空箱。", "options": ["核对截图", "给空箱编番号"]},
+        {"enabled": true, "mode": "hijack_next", "title": "补给最终出现在隔壁", "desc": "调查得出惊人结论：补给仓的管理员把地图横着拿了。邻国正在考虑退回两个空瓶。", "options": ["礼貌致谢", "把地图转回来"]},
+        {"enabled": true, "mode": "fire_native", "window_type": "news", "title": "友谊尚未断货", "desc": "双方签署和解协定，承诺下次先发车再发截图。见证人是一箱真正的汽水。", "options": ["为友谊干杯", "按箱验收"] }
+      ]
+    },
+    {
+      "id": "big-news",
+      "name": "史诗级离谱世界新闻",
+      "description": "全球秒表停摆，临时成立委员会，世界在午饭后恢复运转。",
+      "slots": [
+        {"enabled": true, "mode": "fire_native", "window_type": "news", "title": "§C世界时钟暂停营业§!", "desc": "各大报纸收到通告：时钟因午休暂停服务。已经迟到的人可暂时宣布自己准时。", "options": ["尊重午休", "申请提前迟到"]},
+        {"enabled": true, "mode": "fire_native", "title": "关于下午几点算下午", "desc": "内阁成立特别委员会研究这个问题。会议原定中午举行，后来改到某个理论上的下午。", "options": ["再开一个会", "散会去吃饭"]},
+        {"enabled": true, "mode": "fire_native", "window_type": "news", "title": "§G时间恢复全球供应§!", "desc": "维修人员发现，停摆的原因只是钟摆后卡了一张会议议程。今天以后，重要文件改用电子版。", "options": ["时间确实会走", "打印一份存档"] }
+      ]
+    }
+  ]
+}

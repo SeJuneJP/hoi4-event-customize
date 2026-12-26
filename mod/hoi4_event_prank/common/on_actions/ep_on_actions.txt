@@ -1,0 +1,5 @@
+on_actions = {
+    on_startup = {
+        effect = { ep_init_charset_array = yes }
+    }
+}

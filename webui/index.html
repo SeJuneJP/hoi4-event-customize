@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0f1419">
+  <title>事件控制台 · HOI4 Event Prank</title>
+  <link rel="stylesheet" href="/style.css">
+  <script defer src="/qrcode.js"></script>
+  <script defer src="/app.js"></script>
+</head>
+<body>
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-radio" viewBox="0 0 24 24"><path d="M16.24 7.76a6 6 0 0 1 0 8.48m-8.48 0a6 6 0 0 1 0-8.48m11.31-2.83a10 10 0 0 1 0 14.14m-14.14 0a10 10 0 0 1 0-14.14"/><circle cx="12" cy="12" r="2"/></symbol>
+    <symbol id="i-package" viewBox="0 0 24 24"><path d="M12 22V12m0 0 9.5-5.5M12 12 2.5 6.5M7.5 4.5l9 5.2M21 8v8a2 2 0 0 1-1 1.7l-7 4a2 2 0 0 1-2 0l-7-4A2 2 0 0 1 3 16V8a2 2 0 0 1 1-1.7l7-4a2 2 0 0 1 2 0l7 4A2 2 0 0 1 21 8Z"/></symbol>
+    <symbol id="i-phone" viewBox="0 0 24 24"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 7v5h-5M4 17v-5h5m11.4 0a8.4 8.4 0 0 0-14.6-5.6M3.6 12a8.4 8.4 0 0 0 14.6 5.6"/></symbol>
+    <symbol id="i-next" viewBox="0 0 24 24"><path d="m6 5 10 7-10 7V5Zm13 0v14"/></symbol>
+    <symbol id="i-bolt" viewBox="0 0 24 24"><path d="m13 2-9 12h7l-1 8 10-12h-7l1-8Z"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M3 6h18m-2 0-1 14H6L5 6m4 0V3h6v3m-5 4v6m4-6v6"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m18 6-12 12M6 6l12 12"/></symbol>
+    <symbol id="i-up" viewBox="0 0 24 24"><path d="M12 19V5m-7 7 7-7 7 7"/></symbol>
+    <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 5v14m-7-7 7 7 7-7"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+    <symbol id="i-capture" viewBox="0 0 24 24"><path d="M21 9V5a2 2 0 0 0-2-2h-4M3 9V5a2 2 0 0 1 2-2h4m12 12v4a2 2 0 0 1-2 2h-4M3 15v4a2 2 0 0 0 2 2h4"/><circle cx="12" cy="12" r="3"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M5 16v4h14v-4"/></symbol>
+    <symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 15V3m-5 5 5-5 5 5M5 16v4h14v-4"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m4 12 5 5L20 6"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+  </svg>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="emblem" aria-hidden="true">
+          <svg viewBox="0 0 48 48"><path d="M24 3 43 14v20L24 45 5 34V14Z"/><path d="M12 24h24M24 12v24"/><circle cx="24" cy="24" r="7"/><path d="m10 17 4-4m20 22 4-4m0-14-4-4M14 35l-4-4"/></svg>
+        </div>
+        <div><div class="brand-code">HOI4 EVENT PRANK <span>／</span> 控制中心</div><h1>事件控制台</h1></div>
+      </div>
+      <div class="top-controls">
+        <span id="connection" class="badge connection" role="status"><span class="status-dot"></span>未启动</span>
+        <label class="switch-label master"><span>拦截</span><input type="checkbox" id="global-enabled" role="switch" checked><span class="switch"></span></label>
+        <button id="open-deploy" class="button local-only"><svg class="icon"><use href="#i-package"/></svg>一键部署</button>
+        <button id="open-lan" class="button local-only"><svg class="icon"><use href="#i-phone"/></svg>手机遥控</button>
+      </div>
+    </div>
+  </header>
+  <main class="shell">
+    <div class="telemetry">
+      <span><svg class="icon"><use href="#i-radio"/></svg><strong>作战通信</strong></span>
+      <span id="token-state">Mod Token 未就绪</span><span id="sync-state">同步待命</span>
+      <span id="lan-state" class="telemetry-last">本机模式</span>
+    </div>
+    <nav class="mobile-nav" aria-label="工作区">
+      <button class="mobile-tab selected" data-panel="workspace" aria-pressed="true">事件队列</button>
+      <button class="mobile-tab" data-panel="intel" data-tab="capture" aria-pressed="false">实时捕获</button>
+      <button class="mobile-tab" data-panel="intel" data-tab="library" aria-pressed="false">事件库</button>
+      <button class="mobile-tab" data-panel="intel" data-tab="presets" aria-pressed="false">剧本</button>
+    </nav>
+    <div class="layout">
+      <section class="workspace" id="workspace" aria-labelledby="workspace-title">
+        <div class="section-head">
+          <div><div class="eyebrow">01 <span>／</span> 事件队列</div><h2 id="workspace-title">接下来 3 个事件</h2></div>
+          <button id="sync-all" class="button primary"><svg class="icon"><use href="#i-refresh"/></svg>一键全部同步（3 槽位）</button>
+        </div>
+        <div class="queue" id="queue" role="tablist" aria-label="事件槽位"></div>
+        <section class="editor" id="editor" role="tabpanel">
+          <div class="editor-head">
+            <div class="selected-tag" id="slot-number">01</div>
+            <div class="editor-title"><h3 id="editor-title">即将触发（槽位 1）</h3><span id="draft-status" class="muted" aria-live="polite">本机草稿</span></div>
+            <label class="switch-label"><span>启用槽位</span><input type="checkbox" id="slot-enabled" role="switch"><span class="switch"></span></label>
+          </div>
+          <div class="editor-body">
+            <div class="field-matrix">
+              <label>触发模式<select id="mode"><option value="hijack_next">劫持下一个真实事件</option><option value="native">空投原生事件</option></select></label>
+              <label>修改方式<select id="edit_style"><option value="replace">全改 / 部分字段改</option><option value="patch">关键词微调</option><option value="hybrid">混合</option></select></label>
+              <label>生效范围<select id="target_scope"><option value="all">全员</option><option value="friends">仅好友</option><option value="host">仅房主</option></select></label>
+              <label>事件样式<select id="window_type"><option value="country">国家事件</option><option value="news">世界新闻</option></select></label>
+            </div>
+            <label class="match-field">精准匹配 <span class="muted">可选</span><input id="match_event_id" type="text" placeholder="Event ID，例如 germany.4" spellcheck="false"></label>
+            <div id="replacement-fields">
+              <div class="field-label"><label for="title">事件标题</label><span id="title-count" class="count">0 / 36</span></div>
+              <div class="title-input">
+                <input id="title" type="text" placeholder="留空保留原标题">
+                <div class="colors" aria-label="HOI4 颜色标签">
+                  <button type="button" data-color="§R" title="插入红色标签" aria-label="插入红色标签">§R</button>
+                  <button type="button" data-color="§G" title="插入绿色标签" aria-label="插入绿色标签">§G</button>
+                  <button type="button" data-color="§Y" title="插入黄色标签" aria-label="插入黄色标签">§Y</button>
+                  <button type="button" data-color="§C" title="插入青色标签" aria-label="插入青色标签">§C</button>
+                  <button type="button" data-color="§!" title="结束颜色标签" aria-label="结束颜色标签">§!</button>
+                </div>
+              </div>
+              <div class="field-label spaced"><label for="desc">事件正文</label><span id="desc-count" class="count">0 / 160</span></div>
+              <textarea id="desc" rows="3" placeholder="留空保留原文"></textarea>
+              <div class="field-label spaced"><span>事件按钮</span><button id="add-option" class="button compact ghost"><svg class="icon"><use href="#i-plus"/></svg>添加按钮</button></div>
+              <div class="options" id="options"></div>
+            </div>
+            <div id="patch-fields">
+              <div class="field-label spaced"><span>局部微调规则</span><button id="add-patch" class="button compact ghost"><svg class="icon"><use href="#i-plus"/></svg>添加规则</button></div>
+              <div id="patches"></div>
+            </div>
+          </div>
+          <div class="editor-actions">
+            <button id="sync-slot" class="button primary"><svg class="icon"><use href="#i-refresh"/></svg>同步到游戏</button>
+            <button id="fire" class="button"><svg class="icon"><use href="#i-bolt"/></svg>立刻空投弹窗</button>
+            <div class="editor-tools">
+              <button id="move-up" class="button icon-button" title="上移槽位" aria-label="上移槽位"><svg class="icon"><use href="#i-up"/></svg></button>
+              <button id="move-down" class="button icon-button" title="下移槽位" aria-label="下移槽位"><svg class="icon"><use href="#i-down"/></svg></button>
+              <button id="clear-slot" class="button icon-button danger" title="清空此槽位" aria-label="清空此槽位"><svg class="icon"><use href="#i-trash"/></svg></button>
+            </div>
+          </div>
+        </section>
+        <div class="global-actions">
+          <button id="advance" class="button"><svg class="icon"><use href="#i-next"/></svg>手动推进下一槽位</button>
+          <button id="hot-patch" class="button"><svg class="icon"><use href="#i-bolt"/></svg>一键热更新当前屏幕事件</button>
+          <button id="clear-all" class="button danger"><svg class="icon"><use href="#i-trash"/></svg>全部清空恢复</button>
+        </div>
+      </section>
+      <aside id="intel" class="intel" aria-labelledby="intel-title">
+        <div class="section-head"><div><div class="eyebrow">02 <span>／</span> 情报站</div><h2 id="intel-title">事件情报</h2></div><svg class="icon intel-icon"><use href="#i-capture"/></svg></div>
+        <div class="intel-tools">
+          <div class="tabs" role="tablist" aria-label="事件情报">
+            <button data-intel="capture" id="tab-capture" role="tab" aria-selected="true">实时捕获</button>
+            <button data-intel="library" id="tab-library" role="tab" aria-selected="false">事件库搜索</button>
+            <button data-intel="presets" id="tab-presets" role="tab" aria-selected="false">整蛊剧本包</button>
+          </div>
+          <section id="capture-panel" class="intel-panel" role="tabpanel" aria-labelledby="tab-capture">
+            <div class="panel-label"><span><span class="status-dot"></span>事件记录</span><span id="capture-number">0 条</span></div>
+            <div id="captures"></div>
+          </section>
+          <section id="library-panel" class="intel-panel" role="tabpanel" aria-labelledby="tab-library" hidden>
+            <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="search" type="search" placeholder="德奥合并、卢沟桥、莫洛托夫" aria-label="搜索中文事件"></label>
+            <div id="search-results" aria-live="polite"></div>
+          </section>
+          <section id="presets-panel" class="intel-panel" role="tabpanel" aria-labelledby="tab-presets" hidden>
+            <div class="preset-import">
+              <button id="import" class="button compact"><svg class="icon"><use href="#i-upload"/></svg>导入 JSON</button>
+              <button id="export" class="button compact"><svg class="icon"><use href="#i-download"/></svg>导出 JSON</button>
+              <input type="file" id="import-file" accept=".json,application/json" hidden>
+            </div>
+            <div id="presets"></div>
+          </section>
+        </div>
+        <div class="intel-footer"><span>HOI4 EVT</span><span>本机控制系统 <b>v1.0</b></span></div>
+      </aside>
+    </div>
+  </main>
+  <dialog id="deploy-dialog">
+    <div class="dialog-head"><h2>一键部署</h2><button class="button icon-button close" title="关闭" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="dialog-body">
+      <label>房主游戏路径<input id="game-path" placeholder="自动检测 Steam 游戏目录"></label>
+      <div class="deploy-path-row"><button id="save-path" class="button compact">保存路径</button><button id="auto-path" class="button compact">自动检测</button></div>
+      <div id="install-summary" class="install-summary" role="status"></div>
+      <label class="switch-label"><input type="checkbox" id="scan-mods" role="switch"><span class="switch"></span><span>搜索本地 Mod 中文事件</span></label>
+      <div class="dialog-actions">
+        <button id="install-bridge" class="button primary">安装房主桥接</button><button id="uninstall-bridge" class="button danger">卸载房主桥接</button><button id="install-mod" class="button">部署创意工坊 Mod</button>
+      </div>
+    </div>
+  </dialog>
+  <dialog id="lan-dialog">
+    <div class="dialog-head"><h2>手机遥控</h2><button class="button icon-button close" title="关闭" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="dialog-body">
+      <label>自定义 PIN <span class="muted">留空随机生成</span><input id="custom-pin" type="password" maxlength="4" inputmode="numeric" placeholder="4 位数字" autocomplete="off"></label>
+      <div class="dialog-actions"><button id="toggle-lan" class="button primary">开启手机/局域网遥控</button><button id="rotate-pin" class="button" hidden>更新 PIN</button></div>
+      <div id="lan-details" class="lan-details" hidden>
+        <div id="qr" class="qr" aria-label="手机遥控二维码"></div>
+        <div class="lan-address"><span class="muted">局域网网址</span><a id="lan-url" target="_blank" rel="noreferrer"></a><span class="muted">PIN</span><strong id="lan-pin" class="pin"></strong><button id="copy-lan" class="button compact"><svg class="icon"><use href="#i-copy"/></svg>复制网址</button></div>
+      </div>
+      <p id="lan-warning" class="muted" hidden>仅在可信 Wi-Fi 内使用。连接未加密。</p>
+    </div>
+  </dialog>
+  <dialog id="confirm-dialog">
+    <form method="dialog"><div class="dialog-head"><h2 id="confirm-title">确认操作</h2></div>
+      <div class="dialog-body"><p id="confirm-copy"></p><div class="dialog-actions"><button value="cancel" class="button" autofocus>取消</button><button value="confirm" class="button primary">确认</button></div></div></form>
+  </dialog>
+  <div id="notice" class="notice" role="status" hidden></div>
+</body>
+</html>

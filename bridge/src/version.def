@@ -1,0 +1,19 @@
+LIBRARY version
+EXPORTS
+    GetFileVersionInfoA=ep_version_0 @1
+    GetFileVersionInfoByHandle=ep_version_1 @2
+    GetFileVersionInfoExA=ep_version_2 @3
+    GetFileVersionInfoExW=ep_version_3 @4
+    GetFileVersionInfoSizeA=ep_version_4 @5
+    GetFileVersionInfoSizeExA=ep_version_5 @6
+    GetFileVersionInfoSizeExW=ep_version_6 @7
+    GetFileVersionInfoSizeW=ep_version_7 @8
+    GetFileVersionInfoW=ep_version_8 @9
+    VerFindFileA=ep_version_9 @10
+    VerFindFileW=ep_version_10 @11
+    VerInstallFileA=ep_version_11 @12
+    VerInstallFileW=ep_version_12 @13
+    VerLanguageNameA=ep_version_13 @14
+    VerLanguageNameW=ep_version_14 @15
+    VerQueryValueA=ep_version_15 @16
+    VerQueryValueW=ep_version_16 @17

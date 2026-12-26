@@ -1,0 +1,49 @@
+add_namespace = ep_prank
+
+country_event = {
+    id = ep_prank.1
+    title = ep_active_title
+    desc = ep_active_desc
+    picture = GFX_report_event_generic_read_write
+    is_triggered_only = yes
+
+    option = {
+        name = ep_active_btn1
+    }
+    option = {
+        name = ep_active_btn2
+        trigger = { check_variable = { global.ep_a_has_b2 = 1 } }
+    }
+    option = {
+        name = ep_active_btn3
+        trigger = { check_variable = { global.ep_a_has_b3 = 1 } }
+    }
+    option = {
+        name = ep_active_btn4
+        trigger = { check_variable = { global.ep_a_has_b4 = 1 } }
+    }
+}
+
+news_event = {
+    id = ep_prank.2
+    title = ep_active_title
+    desc = ep_active_desc
+    picture = GFX_news_event_generic_read_write
+    is_triggered_only = yes
+
+    option = {
+        name = ep_active_btn1
+    }
+    option = {
+        name = ep_active_btn2
+        trigger = { check_variable = { global.ep_a_has_b2 = 1 } }
+    }
+    option = {
+        name = ep_active_btn3
+        trigger = { check_variable = { global.ep_a_has_b3 = 1 } }
+    }
+    option = {
+        name = ep_active_btn4
+        trigger = { check_variable = { global.ep_a_has_b4 = 1 } }
+    }
+}

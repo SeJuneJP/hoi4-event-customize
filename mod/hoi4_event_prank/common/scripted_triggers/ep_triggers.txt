@@ -1,0 +1,14 @@
+ep_is_target_player = {
+    is_ai = no
+    OR = {
+        check_variable = { global.ep_target_scope = 0 }
+        AND = {
+            check_variable = { global.ep_target_scope = 1 }
+            NOT = { tag = var:global.ep_sender_country }
+        }
+        AND = {
+            check_variable = { global.ep_target_scope = 2 }
+            tag = var:global.ep_sender_country
+        }
+    }
+}
