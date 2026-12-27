@@ -2,6 +2,7 @@
 build/
 build-*/
 dist/
+开箱即用-事件控制台/
 *.exe
 *.dll
 *.dll.a
