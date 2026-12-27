@@ -1,53 +1,73 @@
-# 钢铁雄心 IV · 事件控制台
+# HOI4 Event Customize
 
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%2F%2011-315879)
-![好友无需 DLL](https://img.shields.io/badge/好友-纯%20Mod-26866e)
-![MIT](https://img.shields.io/badge/License-MIT-e5a93c)
+![Friends: Pure Mod](https://img.shields.io/badge/Friends-Pure%20Workshop%20Mod%20(Zero%20DLL)-26866e)
+![License](https://img.shields.io/badge/License-Non--Commercial%20%7C%20No%20Modpacks-e5a93c)
 
-在好友局里给接下来三个事件排一份新剧本。原事件可以只改几个字，也可以换掉标题、正文和按钮；或者直接空投国家事件和世界新闻。手机连上同一局域网后就能控制，不必切出游戏。请在大家都同意的私人房间使用。
+An external event controller and pure Steam Workshop companion mod for **Hearts of Iron IV** (`v1.20.2.1`) that lets the host rewrite or subtly tweak the **next three popup events** — including event **titles**, **descriptions**, and **option button labels** — in single-player or consenting private multiplayer sessions.
 
-![事件控制台桌面版，显示三个槽位和内置剧本](docs/controller-desktop.png)
+- **Zero-DLL experience for friends**: Friends only subscribe to the pure Steam Workshop mod. They never need to run an executable or install any DLL.
+- **Full rewrite or subtle edits**: Replace an entire event (title, body, up to 4 buttons) or apply targeted keyword find-and-replace rules so an ordinary event only changes by a few words.
+- **Real-time event capture & hot-patching**: Capture original event text as popups appear, load them into a slot for quick tweaks, or hot-patch an already-open event window.
+- **Built-in event library search**: Index and search Hearts of Iron IV (and optional local mod) event localization files to preview and edit upcoming events before they fire.
+- **Native event airlift**: Trigger authentic native country or world news events on demand with custom text and 1–4 buttons.
+- **Mobile LAN remote control**: Control the queue from a phone or second device over your local Wi-Fi using a QR code and 4-digit PIN — no Alt-Tabbing required while playing or recording videos.
 
-[查看 390 像素宽的手机界面](docs/controller-mobile.png)
+> **Note:** The current controller web UI ships in Simplified Chinese (`webui/`), and the mod character table supports ASCII, common punctuation, HOI4 color codes (`§R`, `§G`, `§Y`, `§C`, `§W`, `§!`), and 4,100+ Simplified Chinese characters.
+
+![Desktop Event Controller showing 3 queued event slots and built-in presets](docs/controller-desktop.png)
+
+[View mobile 390px remote-control layout](docs/controller-mobile.png)
 
 ```text
-房主电脑（Windows）                 HOI4 房间
-┌─────────────────────┐             ┌───────────────────────┐
-│ 桌面控制台 ⇄ 本机桥接 │ ──游戏同步──▶ │ 房主 + 好友的纯 Mod    │
-└──────────▲──────────┘             └───────────────────────┘
-           │ 同一局域网 + PIN
-          手机
+Host PC (Windows)                       HOI4 Multiplayer Session
+┌───────────────────────────┐           ┌────────────────────────────────┐
+│ Desktop App ⇄ Local Bridge│ ──Game──▶ │ Host + Friends (Pure Mod Only) │
+└─────────────▲─────────────┘   Sync    └────────────────────────────────┘
+              │ Local Wi-Fi + 4-digit PIN
+            Phone
 ```
 
-## 好友上手 · 10 秒
+## Quick Start for Friends (10 Seconds)
 
-订阅房主提供的同一创意工坊条目，在 Paradox Launcher 的播放集中启用，然后加入同一版本的游戏。**好友不需要运行 EXE，也不要安装 `version.dll`。**
+1. Subscribe to the pure Steam Workshop mod shared by the host.
+2. Enable it in your Paradox Launcher playset and join the host's lobby on the same game version.
+3. **Do NOT install `version.dll` or run `HOI4EventPrank.exe` on friend PCs.**
 
-## 房主上手 · 30 秒
+## Quick Start for the Host (30 Seconds)
 
-1. 打开本仓库的 **GitHub Releases**，选相应版本，下载 `HOI4-Event-Prank-v1.0.0-win64.zip`。请完整解压，保留其中的目录结构。
-2. 退出游戏，运行 `HOI4EventPrank.exe`。打开「一键部署」，选择「安装房主桥接」和「部署创意工坊 Mod」。路径没识别时，指定包含 `hoi4.exe` 的目录。
-3. 在启动器里启用 Mod，并确保联机时大家只启用同一 Mod 的一个副本。进入游戏后查看连接和 Mod Token 状态。
-4. 在「整蛊剧本包」套用剧本，或编辑自己的槽位；点击「一键全部同步」。想立即弹窗就选中槽位，点击「立刻空投弹窗」。
+1. Download `HOI4-Event-Customize-v1.0.0-win64.zip` from [GitHub Releases](https://github.com/SeJuneJP/hoi4-event-customize/releases) and extract the full archive (keep its folder layout intact).
+2. Close Hearts of Iron IV, then launch `HOI4EventPrank.exe`.
+3. Open **One-Click Deploy** (`一键部署`) and install both the **Host Bridge** (`version.dll`, host PC only) and the **Pure Mod** (`hoi4_event_prank`). If auto-detection misses your Steam library, point it to the folder containing `hoi4.exe`.
+4. Enable the mod in Paradox Launcher and start the game. Once in a match, verify that the controller shows connected status and `Mod Token` ready.
+5. Edit the **Next 3 Events** queue (or apply a built-in preset), click **Sync All 3 Slots**, or fire a native event immediately.
 
-详细步骤见[玩家手册](docs/USER_GUIDE.md)，包含 Workshop 上传、手机二维码、文字微调和完整卸载。
+For full instructions — including uploading the pure mod to your own Steam Workshop item, mobile QR setup, live hot-patching, troubleshooting, and clean uninstallation — see the [User Guide](docs/USER_GUIDE.md).
 
-## 从源码构建
+## Building from Source
 
-需要 Windows x64、CMake 3.21+、Ninja、MinGW-w64 UCRT x64（工具目录需在 `PATH` 上）及 Node.js。控制台与游戏桥接可以独立构建，浏览器资产在构建时嵌入 EXE。
-
-```powershell
-node scripts/embed_webui.mjs
-cmake -S controller -B build-controller -G Ninja -DCMAKE_BUILD_TYPE=Release
-cmake --build build-controller
-ctest --test-dir build-controller --output-on-failure
-.\build-controller\HOI4EventPrank.exe --headless
-```
-
-默认打开 `http://127.0.0.1:27405`；端口被占用时检查终端公布的新端口。完整发行包需要仓库中的 `bridge/` 和 `mod/`：
+Requirements: Windows x64, CMake 3.21+, Ninja, MinGW-w64 UCRT x64 (on `PATH`), and Node.js 20+.
 
 ```powershell
+# Regenerate the pure Workshop mod & charset table (optional; committed in repo)
+node scripts/generate_charset_mod.mjs
+node scripts/verify_mod.mjs
+
+# Build everything (controller EXE, host bridge DLL, and all 8 CTest suites) and package release
 powershell -NoProfile -ExecutionPolicy Bypass -File scripts/package_release.ps1
 ```
 
-产物在 `dist/`。仓库代码采用 [MIT](LICENSE)；第三方依赖保留各自的声明。本项目与 Paradox Interactive 及 Valve 无隶属关系。
+Build outputs and packaged release artifacts are written to `dist/`:
+- `dist/HOI4-Event-Customize-v1.0.0-win64.zip` — Complete Windows x64 host package (zero external runtime dependencies).
+- `dist/workshop_mod/hoi4_event_prank/` — Clean pure-script Workshop mod directory (contains zero executables or DLLs).
+
+## License & Usage Terms
+
+This project is released under the **HOI4 Event Customize Source-Available License** — see [LICENSE](LICENSE) for full legal terms:
+
+- **Allowed**: Personal non-commercial use in single-player or consenting private multiplayer games; studying, modifying, and contributing improvements; recording/streaming gameplay or showcase videos with attribution.
+- **Strictly Prohibited**:
+  - **Commercial use** (selling, paywalling, or monetizing access to the software/mod or derivatives).
+  - **Secondary integration / Modpacks / Repackaging** (bundling, merging, or redistributing this mod or its binaries inside any third-party modpack, overhaul pack, or all-in-one archive without explicit written permission).
+
+Third-party libraries (`cpp-httplib`, `nlohmann/json`, `qrcode.js`, `MinHook`) retain their own open-source licenses. This project is not affiliated with Paradox Interactive AB or Valve Corporation.

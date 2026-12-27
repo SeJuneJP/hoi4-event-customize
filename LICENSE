@@ -1,21 +1,61 @@
-MIT License
+HOI4 Event Customize Source-Available License
+(Non-Commercial · No Secondary Integration / No Modpacks)
 
-Copyright (c) 2026 HOI4 Event Prank contributors
+Copyright (c) 2026 SeJuneJP
+Official Repository: https://github.com/SeJuneJP/hoi4-event-customize
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. Definitions
+   "Software" refers to the source code, compiled binaries, scripts, mod files,
+   localization tables, graphics, presets, and documentation provided in this
+   repository or its official releases.
+   "Copyright Holder" refers to SeJuneJP.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. Permitted Uses (Modification Allowed for Personal / Non-Commercial Use)
+   Subject to the restrictions in Section 3, the Copyright Holder grants you a
+   non-exclusive, revocable, worldwide, royalty-free license to:
+   a) Download, install, and use the Software for personal, non-commercial
+      entertainment in single-player or consenting private multiplayer games.
+   b) Study, fork, and modify the Software for personal non-commercial use, or
+      submit improvements to the official repository (e.g., via Pull Requests).
+   c) Share standalone, non-commercial modifications or patches, provided that
+      you retain this License and all copyright notices intact, clearly credit
+      the Copyright Holder with a link to the official repository, and license
+      your standalone modification under these exact same terms.
+   d) Record, stream, and publish gameplay, showcase, or tutorial videos
+      featuring the Software (including on ad-supported video platforms such as
+      YouTube, Bilibili, or Twitch), provided you credit this repository.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. Strict Prohibitions
+   You are expressly PROHIBITED from doing any of the following without prior
+   explicit written permission from the Copyright Holder:
+   a) NO COMMERCIAL USE: You may NOT sell, rent, lease, sublicense, paywall,
+      charge fees for, lock behind paid memberships/donations, or otherwise
+      commercially exploit or monetize access to the Software or any derivative
+      thereof.
+   b) NO SECONDARY INTEGRATION, MODPACKS, OR REPACKAGING: You may NOT bundle,
+      merge, integrate, embed, or redistribute the Software (in whole or in
+      part — including its mod scripts, GUI/GFX assets, localization files,
+      presets, controller executable, or bridge DLL) inside any third-party
+      modpack, overhaul pack, mod compilation, launcher bundle, or "all-in-one"
+      repackaged archive. To use this project alongside other mods, you must
+      link users directly to the official GitHub repository or official Steam
+      Workshop listing rather than copying or repackaging its files.
+   c) NO REMOVAL OF ATTRIBUTION: You may NOT strip copyright notices, license
+      files, or misrepresent the Software as your own original creation.
+
+4. Third-Party Components
+   Third-party libraries included in this repository (`cpp-httplib`,
+   `nlohmann/json`, `qrcode.js` under the MIT License; `MinHook` under the
+   BSD 2-Clause License) remain subject to their respective original licenses
+   and copyright notices.
+
+5. Disclaimer of Warranty and Limitation of Liability
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER
+   LIABILITY ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE
+   USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+   This project is an independent fan-made tool and is not affiliated with,
+   endorsed by, or sponsored by Paradox Interactive AB or Valve Corporation.

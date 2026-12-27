@@ -1,68 +1,97 @@
-# HOI4 事件控制台 · 玩家手册
+# HOI4 Event Customize — User Guide
 
-## 先确认各方角色
+## Roles & Requirements
 
-| 角色 | 需要什么 |
+| Role | What is Required |
 | --- | --- |
-| 好友 | 与房主同版本的 HOI4，以及同一个纯创意工坊 Mod。无需任何 DLL 或控制台。 |
-| 房主 | 解压完整 Windows x64 发行包，运行控制台，部署房主桥接和 Mod。 |
-| 手机 | 和房主电脑连同一可信局域网的现代浏览器。不需要安装 App。 |
+| **Friends** | Same Hearts of Iron IV version as the host + the pure Steam Workshop mod only. **No DLL, no EXE.** |
+| **Host** | Extracted Windows x64 release package (`HOI4EventPrank.exe` + `version.dll` + `mod/`), deployed via One-Click Deploy. |
+| **Phone (Optional)** | Any modern mobile browser on the same trusted local Wi-Fi network. No app install required. |
 
-房主桥接依赖游戏版本。更新游戏后，如无新版桥接，请先关闭桥接并等待兼容版本。不要在公共房间或未征得同意的对局使用本工具。
+> **Fair-Play Notice:** Only use this tool in single-player or private multiplayer lobbies where all participating friends agree. Because the host bridge hooks `hoi4.exe` internals (`v1.20.2.1`), disable/uninstall the host bridge after major game patches until a compatible update is released.
 
-## 好友：订阅并进房
+---
 
-1. 用 Steam 打开房主发来的创意工坊页面，点击「订阅」，等待下载结束。
-2. 打开 Paradox Launcher，在当前播放集启用该条目。不要同时启用同名本地副本和订阅副本。
-3. 核对游戏版本、Mod 版本和多人校验码，加入房间。好友不要把 `version.dll` 放入游戏目录。
+## 1. Friend Setup (Pure Workshop Mod Only)
 
-## 房主：一键部署
+1. Open the Steam Workshop link shared by the host and click **Subscribe**.
+2. Enable the mod in your Paradox Launcher playset. Make sure you do not enable both a local copy and a Workshop copy at the same time.
+3. Verify your game version and checksum match the host, then join the lobby. Friends must **never** place `version.dll` in their game directory.
 
-1. 从项目的 GitHub Releases 下载 Windows 压缩包并完整解压到一个可写目录。不要只拖出 EXE；首次部署还需要随包的 `version.dll` 与 `mod/`。
-2. 完全退出 HOI4。打开 `HOI4EventPrank.exe`，点击「一键部署」。若提示没找到游戏，在 Steam 库中右键游戏，依次选「管理」「浏览本地文件」，填入含 `hoi4.exe` 的目录并保存。
-3. 点「安装房主桥接」和「部署创意工坊 Mod」。如有其他 `version.dll`，安装器会先保留备份；若旧备份和另一份 DLL 同时存在，则停止，不覆盖。更新本地 Mod 会保留已发布的 Workshop ID，旧目录备份为 `hoi4_event_prank.previous.ep-tmp-*`。确认更新成功后可自行移走旧备份。
-4. 在 Paradox Launcher 启用这个 Mod，再启动 HOI4。联机时使用与好友相同的 Mod 版本与播放集；有 Workshop 版时只启用其中一个副本。连接后检查控制台的 `Mod Token` 状态。
-5. 关闭控制台窗口不代表退出程序。Windows 通知区图标可重新打开控制台、复制手机网址或退出后台。
+---
 
-## 编排三个事件
+## 2. Host Setup (One-Click Deploy)
 
-1. 选「接下来 3 个事件」中的一个槽位并打开该槽位开关。
-2. 「劫持下一个真实事件」保留游戏事件本身，只替换显示文字。可输入如 `germany.4` 的精确 Event ID；留空时按槽位的事件样式匹配。
-3. 「空投原生事件」使用 Mod 的国家或新闻事件。选生效范围；「仅好友」指本局中除房主外的玩家。想立即弹出，点「立刻空投弹窗」。
-4. 「全改 / 部分字段改」只替换非空字段。标题、正文、按钮的联机预算分别为 36、160、每个 24 个字符；颜色标签如 `§R` 和 `§!` 各计一个。罕见字符可能显示为 `?`。按钮文本留空并不移除真实事件的选项或效果。
-5. 「关键词微调」适合只换几个字。新增查找/替换规则，如把 `条约` 换成 `外卖订单`。空查找没有作用，空替换可删除匹配字串。「混合」先微调，再应用填写的整段替换文字。
-6. 草稿自动保存在 EXE 同目录的 `config.json`；它不会因为游戏没开而丢失。编辑后点「同步到游戏」或「一键全部同步」提交。也可手动推进游戏队列，或用「全部清空恢复」清空草稿并请求恢复原文。
+1. Download `HOI4-Event-Customize-v1.0.0-win64.zip` from [GitHub Releases](https://github.com/SeJuneJP/hoi4-event-customize/releases) and extract the entire archive into a writable folder. Keep `HOI4EventPrank.exe`, `version.dll`, `mod/`, and `presets/` together.
+2. Exit Hearts of Iron IV completely.
+3. Launch `HOI4EventPrank.exe` and open **One-Click Deploy** (`一键部署`). If auto-detection cannot find your game, enter the folder containing `hoi4.exe` (in Steam: right-click the game → *Manage* → *Browse local files*) and save.
+4. Click **Install Host Bridge** (`安装房主桥接`) and **Deploy Workshop Mod** (`部署创意工坊 Mod`):
+   - If another `version.dll` already exists, the installer safely backs it up to `version.dll.before-event-prank.bak`.
+   - Updating the local mod preserves any existing Workshop `remote_file_id` and keeps a timestamped backup of the previous folder.
+5. Enable `自定义事件文本恶搞模组 (HOI4 Event Prank)` in Paradox Launcher and launch the game. Once in a campaign, check that the controller status shows connected and `Mod Token` ready.
+6. Closing the browser/app window keeps the controller running in the Windows system tray. Right-click the tray icon to reopen the panel, copy the mobile URL, or exit cleanly.
 
-## 从原文开始改
+---
 
-- **实时捕获：** 让事件正常弹出，切到「实时捕获」，展开记录查看标题、正文与按钮；用对应槽位的按钮把原文载入微调。需要变更正开着的窗口时，先编辑并选中槽位，再点「一键热更新当前屏幕事件」。已关闭的窗口无法热更新。
-- **事件库搜索：** 搜事件名、ID、正文或按钮，例如「德奥合并」「卢沟桥」「莫洛托夫」。默认读游戏简体中文事件文件；「一键部署」还可开启本地 Mod 目录扫描。搜索结果中的游戏脚本占位符可能要在编辑时手动替换。
-- **剧本包：** 内置三套示例，每套三条。套用会替换现有草稿；用「导出 JSON」先备份，用「导入 JSON」恢复。导入不会自动触发游戏事件。
+## 3. Queueing & Customizing the Next 3 Events
 
-## 手机遥控：不用切出游戏
+1. Select one of the 3 slots (`Slot 1` / `Slot 2` / `Slot 3`) and toggle the slot **ON**.
+2. Choose the trigger mode:
+   - **Hijack Next Real Event (`劫持下一个真实事件`)**: Intercepts upcoming vanilla or mod events and replaces only the displayed text while keeping the real event options and effects intact. Leave *Event ID* empty to match the next event sequentially, or enter a specific ID (e.g., `germany.4`).
+   - **Fire Native Event (`空投原生事件`)**: Fires the mod's authentic native country event or world news popup with your custom title, body, and 1–4 buttons. Click **Fire Now (`立刻空投弹窗`)** to pop it immediately.
+3. Choose the editing style:
+   - **Replace / Partial Replace (`全改 / 部分字段改`)**: Any field you fill replaces the original text; any field left blank preserves the original text (including individual buttons).
+   - **Keyword Micro-Edit (`关键词微调`)**: Add one or more `Find -> Replace` rules to subtly alter just a few words in an original event (for example, swapping a country name or treaty title).
+   - **Hybrid (`混合`)**: Applies keyword replacements first, then overrides any non-empty fields.
+4. Choose the target scope (**All Players**, **Friends Only**, or **Host Only**).
+5. Character budgets for lockstep multiplayer sync: **36** chars for Title, **160** chars for Description, and **24** chars per Button (up to 4 buttons). HOI4 color tags (`§R`, `§G`, `§Y`, `§C`, `§W`, `§!`) count as 1 token each. Unmapped rare characters fall back to `?`.
+6. Drafts are saved automatically to `config.json` next to the executable. Click **Sync to Game** or **Sync All 3 Slots** to push changes into the live match.
 
-1. 房主打开「手机遥控」，点「开启手机/局域网遥控」。可以填写自定义 4 位 PIN，也可以留空随机生成。
-2. 手机加入与电脑相同的网络，扫二维码或输入显示的网址，再输入 PIN。二维码只有地址，不包含 PIN。
-3. 在手机上用「事件队列」「实时捕获」「事件库」「剧本」切换视图。操作结束后从电脑关闭手机遥控，或更新 PIN 使以前的会话失效。
+---
 
-这是局域网 HTTP，并不加密。不要在公共 Wi-Fi 上开启、通过路由器转发端口，或把地址发给陌生人。Windows 防火墙如提示放行，只允许**专用网络**。重启控制台后默认为本机模式。
+## 4. Editing from Original Game Text
 
-## 把纯 Mod 上传到自己的 Workshop 条目
+- **Live Event Capture (`实时捕获`)**: Whenever an event fires in-game, its original title, description, and option buttons appear in the capture feed. Load any captured event into Slot 1–3 to tweak it, or click **Hot-Patch Open Event (`一键热更新当前屏幕事件`)** to live-edit an event window currently open on screen.
+- **Event Library Search (`事件库搜索`)**: Search Hearts of Iron IV localization files (and optionally local mods, toggled in One-Click Deploy) by keyword or Event ID to preview original text and options, then load into a slot for quick edits before the event triggers.
+- **Preset Scripts (`整蛊剧本包`)**: Includes 3 ready-to-use multi-event scripts plus JSON import/export for saving and sharing your own non-commercial scripts.
 
-1. 使用发行包 `dist/workshop_mod/hoi4_event_prank/` 中的纯 Mod 内容，或解压包内 `mod/hoi4_event_prank/`。上传物不应包含 `HOI4EventPrank.exe`、`version.dll` 或 `config.json`。
-2. 在 Paradox Launcher 的 Mod 管理中创建本地 Mod 条目。把纯 Mod 的 `common/`、`events/`、`gfx/`、`interface/`、`localisation/` 等内容复制到该条目目录。保留对应的 `descriptor.mod` 与启动器为该条目生成的元数据。
-3. 在启动器选择对应条目的上传功能，目标选 Steam Workshop。填写条目说明并发布；以后从同一个条目更新。把订阅链接发给好友。
-4. 测试订阅版时，先禁用本地副本。若多人校验码不一致，关闭其他 Mod，再逐项核对。
+---
 
-## 排错与卸载
+## 5. Mobile LAN Remote Control (No Alt-Tabbing)
 
-| 现象 | 检查 |
+1. Open **Mobile Remote (`手机遥控`)** on the host PC and enable LAN control. Optionally set your own 4-digit PIN (or leave blank for a random PIN).
+2. Connect your phone to the same local Wi-Fi network, scan the displayed QR code (or type the LAN URL), and enter the 4-digit PIN. The QR code encodes only the URL, never the PIN.
+3. Switch between Queue, Live Capture, Event Library, and Presets directly from your phone without leaving fullscreen HOI4.
+4. Turn off LAN control or rotate the PIN when finished.
+
+> **Security Note:** LAN remote control uses unencrypted local HTTP. Never enable it on public Wi-Fi, never port-forward it to the internet, and allow Windows Firewall only on **Private Networks**. The controller always resets to localhost-only mode on restart.
+
+---
+
+## 6. Publishing the Pure Mod to Your Own Steam Workshop Item
+
+If you want friends to subscribe with one click via Steam Workshop:
+
+1. Use ONLY the pure mod folder (`dist/workshop_mod/hoi4_event_prank/` or `mod/hoi4_event_prank/`). Never upload `HOI4EventPrank.exe`, `version.dll`, or `config.json` to Workshop.
+2. In Paradox Launcher's Mod Tools, create a local mod entry, copy `common/`, `events/`, `gfx/`, `interface/`, and `localisation/` into it (preserving the launcher's descriptor metadata), and upload to Steam Workshop.
+3. Share the Workshop link with friends. When testing your subscribed copy, disable the local copy in your playset so both are not active simultaneously.
+
+> **Reminder:** Under the repository [LICENSE](../LICENSE), you may NOT bundle or repackage this mod into third-party modpacks or sell/monetize access to it.
+
+---
+
+## 7. Troubleshooting & Clean Uninstallation
+
+| Symptom | Check |
 | --- | --- |
-| 控制台打不开 | 通知区选择「打开控制面板」；也可用 `--headless` 查看实际本机网址。 |
-| 一直显示「未启动」 | 确认桥接装在含 `hoi4.exe` 的目录，退出并重启游戏，检查游戏目录下的桥接日志。 |
-| 已连接但 Mod Token 未就绪 | 确认启动器播放集正确、进入实际对局，并且房主与好友没有启用重复副本。 |
-| 手机打不开 | 检查是否同一网段、访客 Wi-Fi 的设备隔离、防火墙专用网络权限，以及手机遥控是否仍开启。 |
-| 看不到事件原文或热更新无效 | 先检查连接状态，再打开一个游戏事件窗口；部分版本或窗口类型不支持捕获。 |
-| 中文库没结果 | 确认安装简体中文本地化、路径正确，尝试搜 Event ID。已安装的本地解压 Mod 可在部署面板打开索引。 |
+| Window does not open | Right-click the Windows system tray icon and choose **Open Control Panel**, or run `HOI4EventPrank.exe --headless` to inspect the bound local URL. |
+| Status stays "Not Running" | Ensure `version.dll` is installed in the folder containing `hoi4.exe`, restart HOI4, and inspect `hoi4_event_prank.log` in the game folder. |
+| Connected, but `Mod Token` not ready | Confirm the mod is enabled in the active Paradox Launcher playset and enter an actual campaign (tokens initialize on game load). |
+| Phone cannot open LAN URL | Verify both devices are on the same private subnet, Wi-Fi client isolation is disabled, Windows Firewall allows Private networks, and LAN mode is enabled. |
 
-卸载房主桥接：退出 HOI4，在控制台「一键部署」选择「卸载房主桥接」。若有原先的 `version.dll` 备份，控制台会恢复它；遇到无法识别的 DLL 不会删除。然后在启动器禁用本地 Mod，删除文档目录的 `mod/hoi4_event_prank/` 和 `mod/hoi4_event_prank.mod`；订阅的副本在 Steam 取消订阅即可。最后从通知区退出控制台。保留 `config.json` 可以下次恢复草稿。
+### Clean Uninstall (Host)
+
+1. Exit Hearts of Iron IV completely.
+2. In the controller, open **One-Click Deploy** and click **Uninstall Host Bridge (`卸载房主桥接`)** — any previous `version.dll` backup is restored automatically.
+3. Disable the mod in Paradox Launcher and delete `Documents\Paradox Interactive\Hearts of Iron IV\mod\hoi4_event_prank\` and `hoi4_event_prank.mod` (or unsubscribe on Steam).
+4. Exit the controller from the system tray.

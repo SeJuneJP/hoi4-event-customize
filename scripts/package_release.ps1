@@ -69,8 +69,8 @@ $null = New-Item -ItemType Directory -Force -Path $Dist
 $Stage = Join-Path $Dist ('.stage-' + [guid]::NewGuid().ToString('N'))
 $Files = Join-Path $Stage 'release'
 $Workshop = Join-Path $Stage 'workshop_mod'
-$ZipName = 'HOI4-Event-Prank-v1.0.0-win64.zip'
-$ReadmeName = -join ([char[]]@(0x4F7F, 0x7528, 0x8BF4, 0x660E)) + '.txt'
+$ZipName = 'HOI4-Event-Customize-v1.0.0-win64.zip'
+$ReadmeName = 'USER_GUIDE.txt'
 $StagedZip = Join-Path $Stage $ZipName
 try {
     $null = New-Item -ItemType Directory -Path $Files, $Workshop, (Join-Path $Files 'mod'), (Join-Path $Files 'licenses')
@@ -81,12 +81,35 @@ try {
     Copy-Item -LiteralPath (Join-Path $Root 'docs\USER_GUIDE.md') -Destination (Join-Path $Files $ReadmeName)
     Copy-Item -LiteralPath (Join-Path $Root 'webui\qrcode.LICENSE') -Destination (Join-Path $Files 'licenses\qrcode.txt')
     Copy-Item -LiteralPath (Join-Path $Root 'third_party\minhook\LICENSE.txt') -Destination (Join-Path $Files 'licenses\MinHook.txt')
+    $MitTemplate = @"
+MIT License
+
+{COPYRIGHT}
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+"@
     foreach ($Notice in @(
         @('cpp-httplib', 'Copyright (c) 2025 Yuji Hirose. All rights reserved.'),
         @('nlohmann-json', 'Copyright (c) 2013 - 2025 Niels Lohmann')
     )) {
-        $License = [IO.File]::ReadAllText((Join-Path $Root 'LICENSE')).Replace('Copyright (c) 2026 HOI4 Event Prank contributors', $Notice[1])
-        [IO.File]::WriteAllText((Join-Path $Files ("licenses\" + $Notice[0] + '.txt')), $License)
+        $MitText = $MitTemplate.Replace('{COPYRIGHT}', $Notice[1])
+        [IO.File]::WriteAllText((Join-Path $Files ("licenses\" + $Notice[0] + '.txt')), $MitText)
     }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [IO.Compression.ZipFile]::CreateFromDirectory($Files, $StagedZip, [IO.Compression.CompressionLevel]::Optimal, $false, [Text.Encoding]::UTF8)
