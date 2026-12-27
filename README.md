@@ -2,7 +2,7 @@
 
 ![Windows 10/11](https://img.shields.io/badge/Windows-10%20%2F%2011-315879)
 ![Friends: Pure Mod](https://img.shields.io/badge/Friends-Pure%20Workshop%20Mod%20(Zero%20DLL)-26866e)
-![License](https://img.shields.io/badge/License-Non--Commercial%20%7C%20No%20Modpacks-e5a93c)
+![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/License-CC%20BY--NC--ND%204.0-e5a93c)
 
 An external event controller and pure Steam Workshop companion mod for **Hearts of Iron IV** (`v1.20.2.1`) that lets the host rewrite or subtly tweak the **next three popup events** — including event **titles**, **descriptions**, and **option button labels** — in single-player or consenting private multiplayer sessions.
 
@@ -61,13 +61,12 @@ Build outputs and packaged release artifacts are written to `dist/`:
 - `dist/HOI4-Event-Customize-v1.0.0-win64.zip` — Complete Windows x64 host package (zero external runtime dependencies).
 - `dist/workshop_mod/hoi4_event_prank/` — Clean pure-script Workshop mod directory (contains zero executables or DLLs).
 
-## License & Usage Terms
+## License
 
-This project is released under the **HOI4 Event Customize Source-Available License** — see [LICENSE](LICENSE) for full legal terms:
+This project is licensed under the **Creative Commons Attribution-NonCommercial-NoDerivatives 4.0 International (`CC BY-NC-ND 4.0`)** license — see [LICENSE](LICENSE) for the full official text:
 
-- **Allowed**: Personal non-commercial use in single-player or consenting private multiplayer games; studying, modifying, and contributing improvements; recording/streaming gameplay or showcase videos with attribution.
-- **Strictly Prohibited**:
-  - **Commercial use** (selling, paywalling, or monetizing access to the software/mod or derivatives).
-  - **Secondary integration / Modpacks / Repackaging** (bundling, merging, or redistributing this mod or its binaries inside any third-party modpack, overhaul pack, or all-in-one archive without explicit written permission).
+- **Attribution (`BY`)**: Credit the author and link back to this repository.
+- **NonCommercial (`NC`)**: Commercial use, resale, or paywalling is prohibited.
+- **NoDerivatives (`ND`)**: Personal/private modification is permitted, but redistributing modified versions or bundling this mod into third-party modpacks / compilation packs is prohibited without explicit permission.
 
 Third-party libraries (`cpp-httplib`, `nlohmann/json`, `qrcode.js`, `MinHook`) retain their own open-source licenses. This project is not affiliated with Paradox Interactive AB or Valve Corporation.

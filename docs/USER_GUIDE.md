@@ -76,7 +76,7 @@ If you want friends to subscribe with one click via Steam Workshop:
 2. In Paradox Launcher's Mod Tools, create a local mod entry, copy `common/`, `events/`, `gfx/`, `interface/`, and `localisation/` into it (preserving the launcher's descriptor metadata), and upload to Steam Workshop.
 3. Share the Workshop link with friends. When testing your subscribed copy, disable the local copy in your playset so both are not active simultaneously.
 
-> **Reminder:** Under the repository [LICENSE](../LICENSE), you may NOT bundle or repackage this mod into third-party modpacks or sell/monetize access to it.
+> **Reminder:** Under [CC BY-NC-ND 4.0](../LICENSE), commercial use and redistributing modified versions or third-party modpacks/bundles containing this mod are prohibited without permission.
 
 ---
 
