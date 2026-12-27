@@ -4,6 +4,8 @@
 ![Friends: Pure Mod](https://img.shields.io/badge/Friends-Pure%20Workshop%20Mod%20(Zero%20DLL)-26866e)
 ![License: CC BY-NC-ND 4.0](https://img.shields.io/badge/License-CC%20BY--NC--ND%204.0-e5a93c)
 
+**English** | [简体中文](README.zh-CN.md) | [日本語](README.ja.md)
+
 An external event controller and pure Steam Workshop companion mod for **Hearts of Iron IV** (`v1.20.2.1`) that lets the host rewrite or subtly tweak the **next three popup events** — including event **titles**, **descriptions**, and **option button labels** — in single-player or consenting private multiplayer sessions.
 
 - **Zero-DLL experience for friends**: Friends only subscribe to the pure Steam Workshop mod. They never need to run an executable or install any DLL.

@@ -1,5 +1,7 @@
 # HOI4 Event Customize — User Guide
 
+**English** | [简体中文](USER_GUIDE.zh-CN.md) | [日本語](USER_GUIDE.ja.md)
+
 ## Roles & Requirements
 
 | Role | What is Required |
