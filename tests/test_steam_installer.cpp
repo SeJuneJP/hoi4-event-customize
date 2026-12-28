@@ -35,6 +35,8 @@ struct Workspace {
 }
 
 int main() try {
+    const auto proc = detect_game_process();
+    check(proc.running == (proc.pid != 0), "running process must have a PID");
     Workspace temp;
     InstallPaths paths{temp.root / "package", temp.root / "game", temp.root / "mods"};
     fs::create_directories(paths.package / "mod" / "hoi4_event_prank");
@@ -45,7 +47,32 @@ int main() try {
     install_bridge(paths);
     check(bridge_installed(paths), "installed copy should be recognized");
     check(read(paths.game / "version.dll") == "bridge fixture", "installed copy should match");
-    install_bridge(paths);
+    const auto receipt = paths.game / "version.dll.event-prank.sha256";
+    const auto original_receipt = read(receipt);
+    fs::remove(receipt);
+    {
+        // Allow hashing, but deny replacement, just like a loaded DLL.
+        const auto locked = CreateFileW((paths.game / "version.dll").c_str(), GENERIC_READ,
+                                        FILE_SHARE_READ, nullptr, OPEN_EXISTING, 0, nullptr);
+        check(locked != INVALID_HANDLE_VALUE, "lock installed bridge");
+        try {
+            install_bridge(paths);
+            check(read(receipt) == original_receipt, "matching locked bridge should recover its receipt");
+            write_file_atomically(receipt, "stale\n");
+            install_bridge(paths);
+            check(read(receipt) == original_receipt, "stale receipt should be corrected");
+            bool locked_error = false;
+            try { uninstall_bridge(paths); }
+            catch (const std::runtime_error& e) {
+                locked_error = std::string(e.what()).find("version.dll") != std::string::npos;
+            }
+            check(locked_error, "locked uninstall should identify the DLL");
+        } catch (...) {
+            CloseHandle(locked);
+            throw;
+        }
+        CloseHandle(locked);
+    }
     uninstall_bridge(paths);
     check(read(paths.game / "version.dll") == "another vendor", "foreign DLL should be restored");
     bool refused = false;

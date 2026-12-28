@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir, networkInterfaces } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -38,9 +38,32 @@ const post = (path, body, url = base, headers = {}) => fetch(url + path, {
   method: 'POST', headers: { 'Content-Type': 'application/json', ...headers },
   body: JSON.stringify(body), signal: AbortSignal.timeout(5000),
 });
+async function checkConnection(level, url = base, headers = {}) {
+  const response = await get('/api/connection/check', url, headers);
+  assert.equal(response.status, 200);
+  const data = await response.json();
+  assert.equal(data.overall_ok, level === 'ready');
+  assert.equal(data.level, level);
+  assert.ok(data.summary.length > 0);
+  assert.deepEqual(data.checks.map(row => row.key),
+    ['bridge_file', 'mod_file', 'game_process', 'bridge_ipc', 'hooks_ready', 'mod_tokens']);
+  for (const row of data.checks) {
+    assert.ok(row.label && row.detail);
+    assert.ok(['ok', 'warn', 'fail'].includes(row.status));
+  }
+  assert.equal(data.tokens_expected, 86);
+  assert.ok(Number.isInteger(data.latency_ms) && data.latency_ms >= 0);
+  return data;
+}
 const occupied = createServer();
 let bridge;
 try {
+  const game = join(temp, 'game');
+  const loc = join(game, 'localisation', 'simp_chinese');
+  await mkdir(loc, { recursive: true });
+  await writeFile(join(game, 'hoi4.exe'), 'fixture');
+  await writeFile(join(loc, 'events.yml'), 'l_simp_chinese:\n germany.4.t: "德奥合并"\n');
+  await writeFile(join(temp, 'config.json'), JSON.stringify({ game_override: game }));
   // Keep the busy-port test below Windows' dynamic outbound port range.
   const firstPort = 27600 + Math.floor(Math.random() * 10000);
   for (let candidate = firstPort; candidate < firstPort + 32; ++candidate) {
@@ -60,7 +83,13 @@ try {
     assert.match(response.headers.get('content-type'), /utf-8/i, path);
     if (path.startsWith('/api')) {
       const body = await response.json();
-      if (path.startsWith('/api/loc/') && body.indexed)
+      if (path === '/api/install/status') {
+        assert.equal(body.game_dir, game);
+        assert.equal(typeof body.game_running, 'boolean');
+        assert.equal(typeof body.game_pid, 'number');
+        assert.equal(body.game_pid > 0, body.game_running);
+      }
+      if (path.startsWith('/api/loc/'))
         assert.ok(body.results.some(row => row.title === '德奥合并' && row.id === 'germany.4'));
     } else {
       const text = await response.text();
@@ -68,6 +97,9 @@ try {
       assert.ok(text.length > 100);
     }
   }
+  const offline = await checkConnection('offline');
+  assert.equal(offline.attached, false);
+  assert.equal(offline.checks[3].status, 'fail');
   const blocked = await post('/api/slots', {}, base, { Origin: 'http://example.com' });
   assert.equal(blocked.status, 403, 'cross-origin mutation is rejected');
   const slots = [{ enabled: true, title: '测试', mode: 'fire_native', window_type: 'news' }, {}, {}];
@@ -101,6 +133,7 @@ try {
       unauthorized = await get('/api/state', lan).catch(() => null);
     }
     assert.equal(unauthorized?.status, 401, 'LAN requests require a PIN');
+    assert.equal((await get('/api/connection/check', lan)).status, 401);
     assert.equal((await post('/api/login', { pin: '0000' }, lan)).status, 401);
     assert.equal((await get('/api/state', lan, { 'X-Prank-Pin': '4930' })).status, 200);
     const login = await post('/api/login', { pin: '4930' }, lan);
@@ -109,6 +142,8 @@ try {
     const remote = await (await get('/api/state', lan, { Cookie: cookie })).json();
     assert.equal(remote.slots[0].title, '测试');
     assert.equal(remote.lan.pin, undefined, 'PIN is not sent to the phone');
+    await checkConnection('offline', lan, { Cookie: cookie });
+    assert.equal((await get('/api/install/status', lan, { Cookie: cookie })).status, 403);
     assert.equal((await post('/api/install/bridge', {}, lan, { Cookie: cookie })).status, 403);
     assert.equal((await post('/api/lan', { enabled: false })).status, 202);
     for (let i = 0; i < 40; ++i) {
@@ -132,14 +167,21 @@ try {
   let bridgeSlots = [{}, {}, { enabled: true, title: 'Bridge-only slot' }];
   let bridgeGlobal = true;
   let bridgeFire;
+  let tokensReady = true;
+  let hooksReady = true;
+  let statusRequests = 0;
   bridge = createServer(async (req, res) => {
     let body = '';
     if (req.method === 'POST') for await (const chunk of req) body += chunk;
     const payload = body ? JSON.parse(body) : {};
     let response = { ok: true };
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
-    if (path === '/api/status') response = { ...response, attached: true, tokens_ready: true,
-      sync_queue_size: 7, global_enabled: bridgeGlobal, slots: bridgeSlots };
+    if (path === '/api/status') {
+      ++statusRequests;
+      response = { ...response, attached: true, hooks_ready: hooksReady, tokens_ready: tokensReady,
+        tokens_found: tokensReady ? 86 : 21, hoi4_version: '1.20.2.1',
+        sync_queue_size: 7, global_enabled: bridgeGlobal, slots: bridgeSlots };
+    }
     if (path === '/api/captured') response.events = [{
       seq: 1, event_id: 'demo.1', title: '桥接原文', desc: '正文', options: ['确认'],
     }];
@@ -159,6 +201,23 @@ try {
   await stop();
   await start(0, bridge.address().port);
   {
+    const ready = await checkConnection('ready');
+    assert.equal(ready.hoi4_version, '1.20.2.1');
+    assert.equal(ready.sync_queue_size, 7);
+    assert.deepEqual(ready.checks.slice(3).map(row => row.status), ['ok', 'ok', 'ok']);
+    const before = statusRequests;
+    tokensReady = false;
+    const partial = await checkConnection('partial');
+    assert.ok(statusRequests > before, 'manual check must probe the bridge again');
+    assert.match(partial.summary, /21\/86/);
+    assert.equal(partial.checks[5].status, 'warn');
+    assert.equal((await (await get('/api/state')).json()).status.tokens_ready, false);
+    hooksReady = false;
+    tokensReady = true;
+    const noHooks = await checkConnection('offline');
+    assert.equal(noHooks.attached, true);
+    assert.equal(noHooks.checks[4].status, 'fail');
+    hooksReady = true;
     assert.equal((await (await post('/api/fire_native', { slot_index: 0 })).json()).applied, true);
     assert.equal(bridgeFire.slot.mode, 'fire_native');
     assert.equal(bridgeFire.type, 'news');

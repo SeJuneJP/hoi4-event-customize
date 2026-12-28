@@ -184,7 +184,7 @@ class Controller::Impl {
 public:
     Impl(fs::path package, fs::path data, unsigned bridge_port)
         : package_(std::move(package)), data_(std::move(data)), bridge_port_(bridge_port),
-          game_(detect_game()), mods_(detect_mod_directory()) {
+          mods_(detect_mod_directory()) {
         std::ifstream file(data_ / "config.json", std::ios::binary);
         const auto config = file ? json::parse(file, nullptr, false) : json{};
         if (config.is_object()) {
@@ -197,6 +197,7 @@ public:
             }
             if (config.contains("scan_mods") && config["scan_mods"].is_boolean()) scan_mods_ = config["scan_mods"];
         }
+        if (game_.empty()) game_ = detect_game();
     }
 
     unsigned start(unsigned preferred) {
@@ -241,7 +242,7 @@ private:
     const unsigned bridge_port_;
     fs::path game_, mods_, override_;
     bool scan_mods_ = false;
-    std::mutex state_, installation_, bridge_commands_, library_mutex_;
+    std::mutex state_, installation_, bridge_commands_, bridge_status_, library_mutex_;
     json slots_ = blank_slots();
     bool global_ = true;
     json live_ = {{"attached", false}};
@@ -260,6 +261,7 @@ private:
     unsigned attempts_ = 0;
     std::atomic<bool> stopping_{false};
     std::atomic<unsigned> streams_{0}, stream_epoch_{0};
+    unsigned check_revision_ = 0;
     unsigned port_ = 0;
     std::thread manager_, poller_;
 
@@ -331,25 +333,38 @@ private:
         return client;
     }
 
+    struct Probe {
+        json status;
+        std::int64_t latency_ms;
+        std::uint64_t cursor;
+    };
+
+    Probe probe_bridge(httplib::Client& client) {
+        // A slow background poll must not overwrite a newer manual result.
+        std::lock_guard probe_lock(bridge_status_);
+        const auto start = Clock::now();
+        const auto response = client.Get("/api/status");
+        const auto latency = std::chrono::duration_cast<std::chrono::milliseconds>(Clock::now() - start);
+        auto status = response && response->status == 200 ? json::parse(response->body, nullptr, false) : json{};
+        std::lock_guard lock(state_);
+        if (status.is_object()) {
+            for (const auto* key : {"attached", "hooks_ready", "tokens_ready"})
+                if (!status.contains(key) || !status[key].is_boolean()) status[key] = false;
+            live_ = status;
+        } else {
+            live_ = {{"attached", false}};
+            since_ = 0;
+        }
+        return {std::move(status), latency.count(), since_};
+    }
+
     void poll_bridge() {
         while (!stopping_) {
             try {
                 auto client = bridge_client();
-                const auto status = client.Get("/api/status");
-                const auto parsed = status && status->status == 200 ? json::parse(status->body, nullptr, false) : json{};
-                std::uint64_t cursor = 0;
-                {
-                    std::lock_guard lock(state_);
-                    if (!parsed.is_object()) {
-                        live_ = {{"attached", false}};
-                        since_ = 0;
-                    } else {
-                        live_ = parsed;
-                        if (!live_.contains("attached")) live_["attached"] = true;
-                        cursor = since_;
-                    }
-                }
-                if (parsed.is_object()) {
+                const auto probe = probe_bridge(client);
+                if (probe.status.is_object()) {
+                    const auto cursor = probe.cursor;
                     const auto response = client.Get("/api/captured?since=" + std::to_string(cursor));
                     if (response && response->status == 200) {
                         const auto items = json::parse(response->body, nullptr, false);
@@ -470,7 +485,9 @@ private:
 
     json install_status() {
         const auto paths = install_paths();
+        const auto proc = detect_game_process();
         return {{"game_dir", paths.game.u8string()}, {"game_found", is_game_directory(paths.game)},
+                {"game_running", proc.running}, {"game_pid", proc.pid},
                 {"mod_dir", paths.mods.u8string()}, {"bridge_installed", bridge_installed(paths)},
                 {"mod_installed", mod_installed(paths)},
                 {"bridge_available", fs::is_regular_file(package_ / "version.dll")},
@@ -480,6 +497,74 @@ private:
     InstallPaths install_paths() {
         std::lock_guard lock(state_);
         return {package_, game_, mods_};
+    }
+
+    json check_connection() {
+        bool bridge_file, mod_file;
+        {
+            std::lock_guard lock(installation_);
+            const auto paths = install_paths();
+            bridge_file = bridge_installed(paths);
+            mod_file = mod_installed(paths);
+        }
+        const auto proc = detect_game_process();
+        auto client = bridge_client();
+        auto probe = probe_bridge(client);
+        {
+            std::lock_guard lock(control_);
+            ++check_revision_;
+        }
+        control_changed_.notify_all();
+
+        auto& status = probe.status;
+        if (!status.is_object()) status = json::object();
+        const bool attached = status.value("attached", false);
+        const bool hooks = status.value("hooks_ready", false);
+        const bool tokens = status.value("tokens_ready", false);
+        const auto count = [&](const char* key, int fallback = 0) {
+            return status.contains(key) && status[key].is_number_integer() ? status[key].get<int>() : fallback;
+        };
+        const auto found = count("tokens_found");
+        const auto expected = count("tokens_expected", 86);
+        const auto queue = count("sync_queue_size");
+        const auto version = status.contains("hoi4_version") && status["hoi4_version"].is_string()
+            ? status["hoi4_version"].get<std::string>() : "未知版本";
+        const auto progress = std::to_string(found) + "/" + std::to_string(expected);
+        const auto pid = std::to_string(proc.pid);
+        const std::string level = attached && hooks ? (tokens ? "ready" : "partial") : "offline";
+        std::string summary;
+        if (level == "ready") {
+            summary = "游戏内连接完全成功！桥接、事件 Hook 与 Mod Token 均已就绪，可以立即修改接下来 3 个事件。";
+        } else if (level == "partial") {
+            summary = "已连上游戏（" + version + "），本机事件拦截已就绪，但联机 Mod Token 尚未就绪（已识别 " +
+                      progress + "）。请确认启动器已勾选本 Mod 并进入实际对局（主菜单尚未加载）。";
+        } else if (proc.running) {
+            summary = "检测到 hoi4.exe 正在运行（PID " + pid +
+                      "），但未能连上游戏内桥接。请确认已安装房主桥接并重启一次游戏，或查看游戏目录的 hoi4_event_prank.log。";
+        } else {
+            summary = "游戏尚未启动。请从 Steam / Paradox Launcher 启用本 Mod 并启动《钢铁雄心4》，进入对局后再点击重新检测。";
+        }
+
+        json checks = json::array();
+        const auto add = [&](const char* key, const char* label, const char* result, const std::string& detail) {
+            checks.push_back({{"key", key}, {"label", label}, {"status", result}, {"detail", detail}});
+        };
+        add("bridge_file", "房主桥接文件", bridge_file ? "ok" : "fail",
+            bridge_file ? "已验证 version.dll" : "未在游戏目录中识别到房主桥接");
+        add("mod_file", "创意工坊 Mod", mod_file ? "ok" : "warn",
+            mod_file ? "已部署到启动器" : "未检测到本地部署，请确认启动器已启用 Mod");
+        add("game_process", "游戏进程 (hoi4.exe)", proc.running ? "ok" : "fail",
+            proc.running ? "运行中（PID " + pid + "）" : "未运行");
+        add("bridge_ipc", "游戏内桥接通信", attached ? "ok" : "fail",
+            attached ? "游戏版本 " + version + " · 同步队列 " + std::to_string(queue) : "未连接到游戏内桥接");
+        add("hooks_ready", "底层事件 Hook", !attached ? "warn" : hooks ? "ok" : "fail",
+            !attached ? "等待桥接连接" : hooks ? "本机事件拦截已就绪" : "事件拦截未就绪，请查看桥接日志");
+        add("mod_tokens", "联机 Mod Token", attached && tokens ? "ok" : "warn",
+            attached ? "已识别 " + progress : "等待桥接连接");
+        return {{"overall_ok", level == "ready"}, {"level", level}, {"summary", summary},
+                {"latency_ms", probe.latency_ms}, {"attached", attached}, {"hooks_ready", hooks},
+                {"tokens_ready", tokens}, {"tokens_found", found}, {"tokens_expected", expected},
+                {"hoi4_version", version}, {"sync_queue_size", queue}, {"checks", std::move(checks)}};
     }
 
     void settings(const json& body, httplib::Response& res) {
@@ -695,6 +780,7 @@ private:
         asset("/qrcode.js", web::qr, "text/javascript; charset=utf-8");
         asset("/api/presets", web::presets, utf8_json);
         server->Get("/api/state", [this](const auto& req, auto& res) { reply(res, snapshot(local_request(req))); });
+        server->Get("/api/connection/check", [this](const auto&, auto& res) { reply(res, check_connection()); });
         server->Get("/api/install/status", [this](const auto& req, auto& res) {
             if (!local_request(req)) return failure(res, 403, "部署仅限本机");
             std::lock_guard lock(installation_);
@@ -714,10 +800,13 @@ private:
             }
             const auto epoch = stream_epoch_.load();
             res.set_chunked_content_provider("text/event-stream; charset=utf-8",
-                [this, local = local_request(req), epoch, last = std::string{}](auto offset, auto& sink) mutable {
-                    if (offset > 0) {
+                [this, local = local_request(req), epoch, revision = 0u, last = std::string{}](auto offset, auto& sink) mutable {
+                    {
                         std::unique_lock lock(control_);
-                        control_changed_.wait_for(lock, 500ms, [&] { return stopping_ || epoch != stream_epoch_; });
+                        if (offset > 0) control_changed_.wait_for(lock, 500ms, [&] {
+                            return stopping_ || epoch != stream_epoch_ || revision != check_revision_;
+                        });
+                        revision = check_revision_;
                     }
                     if (stopping_ || epoch != stream_epoch_) { sink.done(); return true; }
                     auto state = encoded(snapshot(local));

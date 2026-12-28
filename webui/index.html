@@ -41,6 +41,7 @@
       </div>
       <div class="top-controls">
         <span id="connection" class="badge connection" role="status"><span class="status-dot"></span>未启动</span>
+        <button id="check-connection" class="button"><svg class="icon"><use href="#i-radio"/></svg>检测连接</button>
         <label class="switch-label master"><span>拦截</span><input type="checkbox" id="global-enabled" role="switch" checked><span class="switch"></span></label>
         <button id="open-deploy" class="button local-only"><svg class="icon"><use href="#i-package"/></svg>一键部署</button>
         <button id="open-lan" class="button local-only"><svg class="icon"><use href="#i-phone"/></svg>手机遥控</button>
@@ -154,8 +155,24 @@
       <div class="deploy-path-row"><button id="save-path" class="button compact">保存路径</button><button id="auto-path" class="button compact">自动检测</button></div>
       <div id="install-summary" class="install-summary" role="status"></div>
       <label class="switch-label"><input type="checkbox" id="scan-mods" role="switch"><span class="switch"></span><span>搜索本地 Mod 中文事件</span></label>
-      <div class="dialog-actions">
+      <fieldset id="deploy-actions" class="dialog-actions">
         <button id="install-bridge" class="button primary">安装房主桥接</button><button id="uninstall-bridge" class="button danger">卸载房主桥接</button><button id="install-mod" class="button">部署创意工坊 Mod</button>
+        <button id="deploy-check" class="button"><svg class="icon"><use href="#i-radio"/></svg>检测连接</button>
+      </fieldset>
+      <div id="deploy-notice" role="status" hidden></div>
+    </div>
+  </dialog>
+  <dialog id="check-dialog" aria-labelledby="check-title">
+    <div class="dialog-head"><h2 id="check-title">游戏内连接检测</h2><button class="button icon-button close" title="关闭" aria-label="关闭"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <div class="dialog-body">
+      <div id="check-banner" role="status">
+        <div class="check-heading"><strong id="check-verdict"></strong><span id="check-latency" hidden></span></div>
+        <p id="check-summary"></p>
+      </div>
+      <ul id="check-list"></ul>
+      <div class="dialog-actions">
+        <button id="recheck-connection" class="button primary"><svg class="icon"><use href="#i-refresh"/></svg>重新检测</button>
+        <button class="button close">关闭</button>
       </div>
     </div>
   </dialog>

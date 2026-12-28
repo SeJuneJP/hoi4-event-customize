@@ -1,6 +1,7 @@
 #include "steam_installer.hpp"
 
 #include <windows.h>
+#include <tlhelp32.h>
 #include <bcrypt.h>
 #include <shlobj.h>
 
@@ -114,6 +115,41 @@ std::string sha256(const fs::path& file) {
 void require_game(const InstallPaths& paths) {
     if (!is_game_directory(paths.game)) throw std::runtime_error("未找到 hoi4.exe，请选择游戏目录");
 }
+
+void require_game_closed(const char* action) {
+    const auto proc = detect_game_process();
+    if (proc.running)
+        throw std::runtime_error("检测到 hoi4.exe 正在运行（PID " + std::to_string(proc.pid) +
+                                 "），请先彻底退出游戏后再" + action + "房主桥接");
+}
+
+[[noreturn]] void bridge_file_error(const std::system_error& error) {
+    const auto code = error.code();
+    if (code == std::errc::permission_denied || (code.category() == std::system_category() &&
+        (code.value() == ERROR_SHARING_VIOLATION || code.value() == ERROR_LOCK_VIOLATION ||
+         code.value() == ERROR_ACCESS_DENIED)))
+        throw std::runtime_error("游戏目录下的 version.dll 正在被占用或无权限写入，请先彻底关闭游戏与启动器后再试");
+    throw;
+}
+}
+
+GameProcessInfo detect_game_process() {
+    const auto snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+    if (snapshot == INVALID_HANDLE_VALUE) throw std::runtime_error("无法读取游戏进程列表，请重试");
+    PROCESSENTRY32W pe{};
+    pe.dwSize = sizeof(pe);
+    GameProcessInfo result;
+    for (BOOL more = Process32FirstW(snapshot, &pe); more; more = Process32NextW(snapshot, &pe)) {
+        if (_wcsicmp(pe.szExeFile, L"hoi4.exe") == 0) {
+            result = {true, pe.th32ProcessID};
+            break;
+        }
+    }
+    const auto error = GetLastError();
+    CloseHandle(snapshot);
+    if (!result.running && error != ERROR_NO_MORE_FILES)
+        throw std::runtime_error("无法读取游戏进程列表，请重试");
+    return result;
 }
 
 std::filesystem::path detect_game() {
@@ -185,13 +221,28 @@ void write_file_atomically(const fs::path& path, const std::string& contents) {
     }
 }
 
-void install_bridge(const InstallPaths& paths) {
+void install_bridge(const InstallPaths& paths) try {
     require_game(paths);
     const auto source = paths.package / bridge_name;
     const auto destination = paths.game / bridge_name;
     const auto backup = paths.game / backup_name;
-    const auto hash = sha256(source);
-    if (hash.empty()) throw std::runtime_error("安装包中缺少可读的 version.dll");
+    const auto source_hash = sha256(source);
+    if (source_hash.empty()) throw std::runtime_error("安装包中缺少可读的 version.dll");
+    const auto receipt = paths.game / receipt_name;
+    if (regular(destination) && sha256(destination) == source_hash) {
+        try {
+            std::ifstream file(receipt, std::ios::binary);
+            std::array<char, 66> bytes{};
+            file.read(bytes.data(), bytes.size());
+            const std::string recorded(bytes.data(), file.gcount());
+            file.close();
+            if (recorded != source_hash + "\n") write_file_atomically(receipt, source_hash + "\n");
+        } catch (const std::exception&) {
+            // The verified DLL is usable even when its receipt is read-only.
+        }
+        return;
+    }
+    require_game_closed("安装");
     const auto staged = temp_near(destination);
     bool saved = false;
     try {
@@ -202,7 +253,7 @@ void install_bridge(const InstallPaths& paths) {
             saved = true;
         }
         move_file(staged, destination, true);
-        write_file_atomically(paths.game / receipt_name, hash + "\n");
+        write_file_atomically(receipt, source_hash + "\n");
     } catch (...) {
         std::error_code ignored;
         fs::remove(staged, ignored);
@@ -210,18 +261,24 @@ void install_bridge(const InstallPaths& paths) {
             fs::rename(backup, destination, ignored);
         throw;
     }
+} catch (const std::system_error& error) {
+    bridge_file_error(error);
 }
 
-void uninstall_bridge(const InstallPaths& paths) {
+void uninstall_bridge(const InstallPaths& paths) try {
     require_game(paths);
     const auto destination = paths.game / bridge_name;
     const auto backup = paths.game / backup_name;
     const bool has_destination = fs::exists(destination);
+    if (has_destination) require_game_closed("卸载");
     if (has_destination && !bridge_installed(paths))
         throw std::runtime_error("当前 version.dll 不属于此控制台，未删除");
     if (fs::exists(backup)) move_file(backup, destination, has_destination);
-    else if (has_destination) fs::remove(destination);
+    else if (has_destination && !DeleteFileW(destination.c_str()))
+        throw std::system_error(GetLastError(), std::system_category(), "DeleteFileW");
     fs::remove(paths.game / receipt_name);
+} catch (const std::system_error& error) {
+    bridge_file_error(error);
 }
 
 void install_mod(const InstallPaths& paths) {

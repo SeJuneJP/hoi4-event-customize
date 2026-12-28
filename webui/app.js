@@ -60,7 +60,8 @@ function iconButton(glyph, title, callback) {
 
 function notice(message, error = false) {
   clearTimeout(failureTimer);
-  const element = $('notice');
+  const element = $('deploy-dialog').open ? $('deploy-notice') : $('notice');
+  $('notice').hidden = $('deploy-notice').hidden = true;
   element.classList.toggle('error', error);
   element.textContent = message;
   element.hidden = false;
@@ -549,16 +550,21 @@ function renderInstall(data, init = false) {
   }
   $('game-path').placeholder = data.game_dir || '输入含 hoi4.exe 的目录';
   $('install-summary').replaceChildren(
+    node('div', data.game_running ? 'running' : 'stopped', data.game_running
+      ? `游戏进程：hoi4.exe 运行中（PID ${data.game_pid}，请先退出游戏）` : '游戏进程：未运行（可安全安装）'),
     node('div', '', `游戏路径：${data.game_dir || '未找到'}`),
     node('div', '', `Mod 目录：${data.mod_dir || '未找到'}`),
     node('div', '', `桥接：${data.bridge_installed ? '已安装' : data.bridge_available ? '未安装' : '安装包缺少 version.dll'}`),
     node('div', '', `Mod：${data.mod_installed ? '已部署' : data.mod_available ? '未部署' : '安装包缺少 Mod'}`),
   );
+  $('install-bridge').textContent = data.bridge_installed ? '重新安装房主桥接（已安装）' : '安装房主桥接';
+  $('install-mod').textContent = data.mod_installed ? '重新部署 Mod（已部署）' : '部署创意工坊 Mod';
   $('install-bridge').disabled = !(data.game_found && data.bridge_available);
   $('uninstall-bridge').disabled = !data.bridge_installed;
   $('install-mod').disabled = !(data.mod_dir && data.mod_available);
 }
 go('open-deploy', async () => {
+  $('deploy-notice').hidden = true;
   renderInstall(await api('/api/install/status'), true);
   $('deploy-dialog').showModal();
 });
@@ -574,17 +580,68 @@ $('scan-mods').addEventListener('change', () => {
     .then(data => { renderInstall(data); if ($('search').value.trim()) return lookup(); })
     .catch(error => { $('scan-mods').checked = !$('scan-mods').checked; notice(error.message, true); });
 });
-for (const [id, path, label] of [
-  ['install-bridge', '/api/install/bridge', '安装房主桥接'],
-  ['uninstall-bridge', '/api/uninstall/bridge', '卸载房主桥接'],
-  ['install-mod', '/api/install/mod', '部署创意工坊 Mod'],
+for (const [id, path, success] of [
+  ['install-bridge', '/api/install/bridge', '房主桥接已安装就绪'],
+  ['uninstall-bridge', '/api/uninstall/bridge', '房主桥接已卸载'],
+  ['install-mod', '/api/install/mod', '创意工坊 Mod 已部署到启动器'],
 ]) {
-  go(id, async () => {
-    if (!(await confirmAction(label, '请先退出游戏。确认后将修改本地安装文件。'))) return;
-    await api(path, {});
-    renderInstall(await api('/api/install/status'), true);
-    notice(`${label}完成`);
+  $(id).addEventListener('click', async () => {
+    $('deploy-actions').disabled = true;
+    $('deploy-notice').hidden = true;
+    try {
+      if (id !== 'install-mod') {
+        const data = await api('/api/install/status');
+        renderInstall(data);
+        const uninstall = id === 'uninstall-bridge';
+        if (data.game_running && (uninstall || !data.bridge_installed)) {
+          const action = uninstall ? '卸载' : '安装';
+          return notice(`检测到 hoi4.exe 正在运行（PID ${data.game_pid}），请先彻底退出游戏后再${action}房主桥接`, true);
+        }
+        if (uninstall && !(await confirmAction('卸载房主桥接', '确认卸载房主桥接并恢复原版文件？'))) return;
+      }
+      renderInstall(await api(path, {}));
+      notice(success);
+    } catch (error) { notice(error.message, true); }
+    finally { $('deploy-actions').disabled = false; }
   });
+}
+
+async function checkConnection() {
+  const dialog = $('check-dialog');
+  const retry = $('recheck-connection');
+  if (!dialog.open) dialog.showModal();
+  if (retry.disabled) return;
+  retry.disabled = true;
+  $('check-banner').dataset.level = 'pending';
+  $('check-verdict').textContent = '正在检测连接…';
+  $('check-summary').textContent = '';
+  $('check-latency').hidden = true;
+  $('check-list').replaceChildren();
+  try {
+    const data = await api('/api/connection/check');
+    const verdicts = { ready: '连接成功', partial: '联机同步待就绪', offline: '连接未就绪' };
+    const badges = { ok: '通过', warn: '提示', fail: '未通过' };
+    $('check-banner').dataset.level = data.level;
+    $('check-verdict').textContent = verdicts[data.level];
+    $('check-summary').textContent = data.attached && !data.hooks_ready
+      ? '已连接游戏内桥接，但事件 Hook 未就绪。请查看游戏目录的 hoi4_event_prank.log。' : data.summary;
+    $('check-latency').hidden = !data.attached;
+    $('check-latency').textContent = data.attached ? `延迟 ${data.latency_ms} ms` : '';
+    $('check-list').replaceChildren(...data.checks.map(item => {
+      const row = node('li');
+      row.append(node('strong', '', item.label), node('span', `check-badge ${item.status}`, badges[item.status]),
+        node('small', '', item.detail));
+      return row;
+    }));
+    api('/api/state').then(receive).catch(() => {}); // SSE also delivers the new status.
+  } catch (error) {
+    $('check-banner').dataset.level = 'offline';
+    $('check-verdict').textContent = '检测失败';
+    $('check-summary').textContent = error.message;
+  } finally { retry.disabled = false; }
+}
+for (const id of ['check-connection', 'deploy-check', 'recheck-connection']) {
+  $(id).addEventListener('click', checkConnection);
 }
 
 function renderLan(data) {
@@ -658,9 +715,11 @@ function receive(data) {
   const mp = Boolean(stat.multiplayer ?? stat.is_multiplayer ?? stat.mp_ready ?? modReady);
   const running = Boolean(stat.attached);
   const status = $('connection');
-  status.classList.toggle('online', running);
-  status.replaceChildren(node('span', 'status-dot'),
-    document.createTextNode(running ? (mp && modReady ? '已连接·联机同步就绪' : mp ? '已连接·联机待命' : '已连接·单人') : '未启动'));
+  const hooksPending = running && stat.hooks_ready === false;
+  const connectionText = !running ? '未启动' : hooksPending ? '已连接·Hook 未就绪'
+    : mp && modReady ? '已连接·联机同步就绪' : mp ? '已连接·联机待命' : '已连接·单人';
+  status.classList.toggle('online', running && !hooksPending);
+  status.replaceChildren(node('span', 'status-dot'), document.createTextNode(connectionText));
   $('token-state').textContent = running && modReady ? 'Mod Token 已就绪' : 'Mod Token 未就绪';
   $('token-state').classList.toggle('ready', running && modReady);
   const queued = stat.sync_queue_size ?? stat.sync_queue_remaining ?? stat.sync_remaining ?? 0;

@@ -161,6 +161,25 @@ dialog::backdrop { background: #070a0dc9; }
 .dialog-body label { display: block; }
 .dialog-body .switch-label { display: inline-flex; }
 .install-summary { display: grid; gap: 5px; margin: 12px 0; overflow-wrap: anywhere; }
+.install-summary .running, #check-connection .icon, #deploy-check .icon { color: var(--gold); }
+.install-summary .stopped, #deploy-notice { color: var(--green); }
+#deploy-actions { border: 0; padding: 0; min-width: 0; }
+#deploy-notice { margin-top: 12px; line-height: 1.55; overflow-wrap: anywhere; }
+#deploy-notice.error { color: var(--danger); }
+#check-dialog { width: min(530px, calc(100% - 22px)); }
+#check-banner { border-left: 3px solid currentColor; background: var(--panel); padding: 11px 13px; color: var(--muted); }
+#check-banner[data-level="ready"], .check-badge.ok { color: var(--green); background: #172d28; }
+#check-banner[data-level="partial"], .check-badge.warn { color: var(--gold); background: #30281c; }
+#check-banner[data-level="offline"], .check-badge.fail { color: var(--danger); background: #362325; }
+.check-heading { display: flex; justify-content: space-between; gap: 6px; align-items: center; flex-wrap: wrap; font-size: 16px; }
+#check-latency, .check-badge { padding: 3px 7px; border-radius: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+#check-latency { background: #0003; }
+#check-summary:not(:empty) { color: var(--text); font-size: 13px; margin-top: 5px; overflow-wrap: anywhere; }
+#check-list { padding: 0; margin: 5px 0 14px; }
+#check-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 9px; padding: 9px 2px; border-bottom: 1px solid var(--border); }
+#check-list small { color: var(--muted); overflow-wrap: anywhere; line-height: 1.5; font-size: 12px; }
+.check-badge { grid-column: 2; grid-row: 1 / 3; align-self: center; font-weight: 650; }
+#check-dialog .dialog-actions { justify-content: flex-end; margin-bottom: 0; }
 .lan-details { display: grid; grid-template-columns: 146px minmax(0, 1fr); gap: 13px; margin: 13px 0 9px; }
 .qr { position: relative; aspect-ratio: 1; background: white; }
 .qr svg { width: 100%; height: 100%; }

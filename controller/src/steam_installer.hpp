@@ -10,6 +10,12 @@ struct InstallPaths {
     std::filesystem::path mods;
 };
 
+struct GameProcessInfo {
+    bool running = false;
+    unsigned long pid = 0;
+};
+
+GameProcessInfo detect_game_process();
 std::filesystem::path detect_game();
 std::filesystem::path detect_mod_directory();
 bool is_game_directory(const std::filesystem::path& path);
