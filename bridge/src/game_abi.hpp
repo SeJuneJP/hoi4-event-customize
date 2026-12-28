@@ -15,6 +15,20 @@ struct GameString {
     std::size_t size = 0;
     std::size_t capacity = 15;
 
+    // Only for const inputs that are never mutated or destroyed by the game.
+    // For non-SSO strings the caller must keep the original bytes alive.
+    static GameString borrow(std::string_view value) {
+        GameString result;
+        result.size = value.size();
+        if (value.size() > 15) {
+            result.ptr = const_cast<char*>(value.data());
+            result.capacity = value.size();
+        } else if (!value.empty()) {
+            std::memcpy(result.buffer, value.data(), value.size());
+        }
+        return result;
+    }
+
     std::string_view view() const {
         if (size > capacity || size > 1024 * 1024 || (capacity > 15 && !ptr)) return {};
         return {capacity <= 15 ? buffer : ptr, size};
@@ -37,19 +51,12 @@ struct GameString {
 };
 static_assert(sizeof(GameString) == 32 && offsetof(GameString, size) == 16);
 
-struct ButtonCommand {
-    std::uintptr_t vtable;
-    std::uint32_t flag = 0;
-    std::int32_t sender = -1;
-    std::uint64_t reserved = 0;
-    std::uint32_t player = 0xffff;
-    std::uint32_t extra[3]{};
-    std::uint32_t country = 0;
-    std::uint32_t button = 0;
-    std::uint32_t gui = 0;
-    std::uint32_t padding = 0;
+struct EmptyTempVars {
+    void* data = nullptr;
+    std::int32_t capacity = 0;
+    std::int32_t size = 0;
+    void* allocator = nullptr;
 };
-static_assert(sizeof(ButtonCommand) == 0x38 && offsetof(ButtonCommand, country) == 0x28 &&
-              offsetof(ButtonCommand, button) == 0x2c && offsetof(ButtonCommand, gui) == 0x30);
+static_assert(sizeof(EmptyTempVars) == 24 && offsetof(EmptyTempVars, size) == 12);
 
 } // namespace ep::bridge

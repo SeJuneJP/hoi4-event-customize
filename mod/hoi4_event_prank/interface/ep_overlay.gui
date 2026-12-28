@@ -6,7 +6,6 @@ guiTypes = {
         position = { x = -282 y = -310 }
         size = { width = 581 height = 427 }
         clipping = no
-        alwaystransparent = yes
         iconType = {
             name = "title_bg"
             position = { x = 14 y = 70 }
@@ -120,7 +119,6 @@ guiTypes = {
         position = { x = -282 y = -310 }
         size = { width = 528 height = 595 }
         clipping = no
-        alwaystransparent = yes
         iconType = {
             name = "title_bg"
             position = { x = 12 y = 260 }

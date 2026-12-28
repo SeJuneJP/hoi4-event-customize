@@ -23,6 +23,7 @@ const buttonNames = [
 ];
 const files = [
     'descriptor.mod', 'common/ideas/ep_charset_tokens.txt',
+    'common/synchronized_dynamic_tokens/ep_charset_tokens.txt',
     'common/scripted_effects/ep_generated_effects.txt', 'common/scripted_guis/ep_sync_receiver.txt',
     'interface/ep_sync_receiver.gui', 'common/on_actions/ep_on_actions.txt',
     'common/scripted_guis/ep_event_overlay.txt', 'interface/ep_overlay.gui',
@@ -40,6 +41,26 @@ function checkBraces(source, path) {
         assert.notEqual(token, '"', `${path}: unclosed quote`);
     }
     assert.equal(depth, 0, `${path}: unclosed brace`);
+}
+
+function verifyOverlay(source) {
+    const stack = [];
+    const code = source.replace(/"(?:\\[\s\S]|[^"\\])*"|#[^\r\n]*/g, (text) => text[0] === '#' ? ' ' : '""');
+    const tokens = /(\w+)\s*=\s*(\{|yes\b)?|[{}]/gi;
+    for (const [token, key, value] of code.matchAll(tokens)) {
+        if (value === '{' || token === '{') {
+            stack.push({ type: key?.toLowerCase(), transparent: false });
+        } else if (token === '}') {
+            const block = stack.pop();
+            if (['icontype', 'instanttextboxtype'].includes(block.type))
+                assert.ok(block.transparent, `ep_overlay.gui: ${block.type} must be transparent`);
+        } else if (key?.toLowerCase() === 'alwaystransparent') {
+            const parent = stack.at(-1);
+            assert.notEqual(parent.type, 'containerwindowtype',
+                'ep_overlay.gui: alwaystransparent is invalid on containerWindowType');
+            parent.transparent = value?.toLowerCase() === 'yes';
+        }
+    }
 }
 
 function verifyLocalisation(path, lang) {
@@ -102,6 +123,15 @@ for (const entry of readdirSync(mod, { recursive: true, withFileTypes: true })) 
 
 const iface = read('interface/ep_sync_receiver.gui');
 const gui = read('common/scripted_guis/ep_sync_receiver.txt');
+assert.throws(() => verifyOverlay('containerWindowType = # comment\n { alwaystransparent = yes }'),
+    /invalid on containerWindowType/);
+verifyOverlay(read('interface/ep_overlay.gui'));
+assert.match(read('common/on_actions/ep_on_actions.txt'),
+    /\bon_startup\s*=\s*\{\s*effect\s*=\s*\{\s*random_country\s*=\s*\{\s*ep_init_charset_array\s*=\s*yes\b/);
+for (const command of ['begin_tx', 'fire_country_event', 'fire_news_event']) {
+    assert.match(gui, new RegExp(`\\bep_cmd_${command}_click\\s*=\\s*\\{\\s*ep_init_charset_array\\s*=\\s*yes\\b`),
+        `${command} must initialize the charset before use on existing saves`);
+}
 assert.deepEqual(Array.from(iface.matchAll(/\bname = "(ep_(?:d\d+|cmd_\w+))"/g), (m) => m[1]), buttonNames);
 assert.deepEqual(Array.from(gui.matchAll(/\b(ep_(?:d\d+|cmd_\w+))_click = \{/g), (m) => m[1]), buttonNames);
 for (let i = 0; i < 68; ++i) {
@@ -114,6 +144,8 @@ const tokenIds = (source, pattern) => Array.from(source.matchAll(pattern), (m) =
 const ids = tokenIds(read('common/ideas/ep_charset_tokens.txt'), /\bep_c_(\d+) = \{\}/g);
 assert.ok(ids.length >= 3890 && ids.length <= 4624, `Invalid charset size: ${ids.length}`);
 assert.deepEqual(ids, Array.from({ length: ids.length }, (_, i) => i));
+assert.deepEqual(read('common/synchronized_dynamic_tokens/ep_charset_tokens.txt').replace(/\r?\n$/, '').split(/\r?\n/),
+    ids.map((id) => `ep_c_${String(id).padStart(4, '0')}`), 'Synchronized charset tokens must match the idea table');
 assert.deepEqual(tokenIds(effects, /add_to_array = \{ global\.ep_charset = token:ep_c_(\d+) \}/g), ids);
 
 for (const lang of langs) {

@@ -78,7 +78,7 @@ export function overlayFiles(fields) {
         });
         windows.push(block('containerWindowType', [
             `name = "${name}_window"`, 'Orientation = CENTER', pos(-282, -310),
-            size(layout.width, layout.height), 'clipping = no', 'alwaystransparent = yes', ...elements,
+            size(layout.width, layout.height), 'clipping = no', ...elements,
         ]));
         guis.push(block(name, [
             'context_type = player_context', `window_name = "${name}_window"`,

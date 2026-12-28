@@ -280,6 +280,7 @@ scripted_gui = {
                 ep_push_digit = yes
             }
             ep_cmd_begin_tx_click = {
+                ep_init_charset_array = yes
                 ep_clear_stg_all = yes
                 set_variable = { global.ep_rx_field = -1 }
                 set_variable = { global.ep_rx_cursor = 0 }
@@ -337,12 +338,14 @@ scripted_gui = {
                 add_to_variable = { global.ep_ui_dirty = 1 }
             }
             ep_cmd_fire_country_event_click = {
+                ep_init_charset_array = yes
                 every_country = {
                     limit = { ep_is_target_player = yes }
                     country_event = { id = ep_prank.1 }
                 }
             }
             ep_cmd_fire_news_event_click = {
+                ep_init_charset_array = yes
                 every_country = {
                     limit = { ep_is_target_player = yes }
                     news_event = { id = ep_prank.2 }

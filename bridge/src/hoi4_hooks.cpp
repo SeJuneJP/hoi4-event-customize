@@ -1,12 +1,10 @@
 #include "bridge_state.hpp"
-#include "game_abi.hpp"
-#include "rtti_scanner.hpp"
+#include "scripted_gui.hpp"
 
 #include <windows.h>
 #include <MinHook.h>
 
 #include <atomic>
-#include <new>
 #include <utility>
 
 namespace ep::bridge {
@@ -17,10 +15,7 @@ using Addr = std::uintptr_t;
 using Method = void (*)(void*);
 using Destroy = void* (*)(void*, unsigned);
 using SetText = void (*)(void*, GameString*);
-using GetToken = const GameString* (*)(std::int32_t);
 using Allocate = void* (*)(std::size_t);
-// On 1.20.2.1 the accepted path sets BL=1 and returns it in AL; rejection clears AL.
-using Post = bool (*)(void*, ButtonCommand*, std::uint8_t);
 using Resolve = void* (*)(const void*);
 
 template <typename T>
@@ -49,42 +44,6 @@ struct Window {
     std::vector<void*> options;
 };
 
-struct TokenTable {
-    std::unordered_map<std::string_view, std::int32_t> ids;
-    std::int32_t cursor = 0;
-    std::size_t found = 0;
-    ULONGLONG retry = 0;
-
-    TokenTable() {
-        ids.emplace("ep_sync_receiver_gui", -1);
-        for (CharsetToken i = 0; i < EP_RADIX; ++i)
-            ids.emplace(sync_action_button_name({SyncOpcode::Digit, i}), -1);
-        for (auto i = int(SyncOpcode::BeginTx); i <= int(SyncOpcode::ClearAll); ++i)
-            ids.emplace(sync_action_button_name({static_cast<SyncOpcode>(i)}), -1);
-    }
-
-    bool ready() const { return found == ids.size(); }
-    void update(const GameImage& game, ULONGLONG now) {
-        if (ready() || now < retry) return;
-        const auto limit = *reinterpret_cast<const std::int32_t*>(game[G::MaxToken]);
-        if (limit < 1 || limit > 10000000) return;
-        const auto lookup = reinterpret_cast<GetToken>(game[G::GetToken]);
-        const auto stop = std::min(cursor + 4096, limit + 1);
-        for (; cursor < stop && !ready(); ++cursor) {
-            const auto* token = lookup(cursor);
-            if (!token || token->size < 6 || token->size > 48) continue;
-            const auto text = token->view();
-            if (text.substr(0, 3) != "ep_") continue;
-            const auto it = ids.find(text);
-            if (it != ids.end() && it->second < 0) {
-                it->second = cursor;
-                ++found;
-            }
-        }
-        if (!ready() && cursor > limit) retry = now + 1000;
-    }
-};
-
 struct Runtime {
     GameImage game;
     BridgeState* state;
@@ -92,7 +51,8 @@ struct Runtime {
     Destroy destroy{};
     SetText set_text{};
     std::atomic<DWORD> ui_thread{0};
-    TokenTable tokens;
+    ScriptedGuiTable gui;
+    bool logged_ready = false;
     ULONGLONG last_tick = 0;
     std::vector<Window> windows;
     std::deque<EventKey> local_events;
@@ -314,17 +274,16 @@ void tick(Runtime& rt) {
     rt.last_tick = now;
     apply_pending(rt);
     auto& state = *rt.state;
-    auto& tokens = rt.tokens;
-    if (!tokens.ready()) {
-        tokens.update(rt.game, now);
-        std::lock_guard lock(state.mutex);
-        state.tokens_found = tokens.found;
-        state.tokens_ready = tokens.ready();
-        if (!tokens.ready()) return;
-        log("Resolved all %zu Workshop tokens", tokens.found);
+    rt.gui.update(rt.game, now);
+    if (rt.gui.ready() && !rt.logged_ready) {
+        log("Resolved ep_sync_receiver_gui and all %zu button effects", rt.gui.found() - 1);
+        rt.logged_ready = true;
     }
     {
         std::lock_guard lock(state.mutex);
+        state.tokens_found = rt.gui.found();
+        state.tokens_ready = rt.gui.ready();
+        if (!state.tokens_ready) return;
         if (state.presync_pending) state.presync_pending = !state.engine.presync();
         if (!state.engine.sync_queue_size()) return;
     }
@@ -332,31 +291,22 @@ void tick(Runtime& rt) {
     if (!session) return;
     const auto country = local_tag(rt.game);
     if (country <= 0) return;
-    auto allocate = reinterpret_cast<Allocate>(rt.game[G::Allocate]);
-    auto post = reinterpret_cast<Post>(rt.game[G::PostCommand]);
     for (unsigned i = 0; i < 10; ++i) {
-        std::int32_t button;
+        SyncAction action;
         {
             std::lock_guard lock(state.mutex);
             const auto* next = state.engine.next_sync_action();
             if (!next) break;
-            button = tokens.ids.at(sync_action_button_name(*next));
+            action = *next;
             state.engine.complete_sync_action();
         }
-        auto* storage = allocate(sizeof(ButtonCommand));
-        if (!storage) {
-            log("Command allocation failed");
-            std::lock_guard lock(state.mutex);
-            state.engine.discard_sync();
-            break;
-        }
-        auto* cmd = new (storage) ButtonCommand{rt.game[G::ButtonVtable]};
-        cmd->country = static_cast<std::uint32_t>(country);
-        cmd->button = static_cast<std::uint32_t>(button);
-        cmd->gui = static_cast<std::uint32_t>(tokens.ids.at("ep_sync_receiver_gui"));
-        // PostCommand takes ownership even on rejection. Never delete or retry this object.
-        if (!post(session, cmd, 0)) {
-            log("PostCommand rejected button %d; dropping incomplete stream", button);
+        const auto effect = rt.gui.effect(action);
+        if (action.opcode == SyncOpcode::Commit || action.opcode == SyncOpcode::FireCountryEvent ||
+            action.opcode == SyncOpcode::FireNewsEvent)
+            log("Posting %.*s for country %d", int(effect.size()), effect.data(), country);
+        if (!post_scripted_effect(rt.game, session, country, effect)) {
+            log("Command construction or PostCommand failed for %.*s; dropping incomplete stream",
+                int(effect.size()), effect.data());
             std::lock_guard lock(state.mutex);
             state.engine.discard_sync();
             break;
@@ -370,7 +320,8 @@ void pump_hook(void* device) {
     if (pumping || building) return;
     DWORD unset = 0;
     const auto current = GetCurrentThreadId();
-    rt.ui_thread.compare_exchange_strong(unset, current);
+    if (rt.ui_thread.compare_exchange_strong(unset, current))
+        log("UI tick active on thread %lu", current);
     if (rt.ui_thread != current) return;
     pumping = true;
     try {

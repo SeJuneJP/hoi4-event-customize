@@ -8,9 +8,11 @@ namespace ep::bridge {
 
 struct GameImage {
     enum Symbol {
-        Allocate, Release, GetToken, MaxToken, GameApp, PlayerApp, PlayerState,
+        Allocate, Release, GameApp, PlayerApp, PlayerState,
         PostCommand, ButtonVtable, SelectOption, Setup, Destroy, SetText, Pump,
-        TitleReturn, DescReturn, OptionReturn, ResolveDefinition, Count
+        TitleReturn, DescReturn, OptionReturn, ResolveDefinition,
+        ScriptedEffectVtable, ScriptedEffectCtor, GetScriptedWindowDatabase, ScriptedWindowDatabase,
+        FindScriptedWindowTemplate, FindScriptedEffect, ScopeCtor, ScopeSetCountry, ScopeDtor, Count
     };
 
     std::array<std::uintptr_t, Count> locations{};
