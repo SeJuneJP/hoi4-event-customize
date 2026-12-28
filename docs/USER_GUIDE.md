@@ -53,6 +53,8 @@
 
 ## 4. Editing from Original Game Text
 
+- **Upcoming Events (`即将弹出`)**: Scheduled events appear first, with local events prioritized. Focus rewards and follow-ups to recent events are predictions; choices and conditions can change what fires. Select a slot to load the original text and exact event ID, make your edits, then sync.
+- **Fire Early (`提前发`)**: From Upcoming Events or search, queue a native popup using the selected slot’s audience without changing your drafts. This sends a copy of the text, not the original event’s gameplay effects. The original remains scheduled.
 - **Live Event Capture (`实时捕获`)**: Whenever an event fires in-game, its original title, description, and option buttons appear in the capture feed. Load any captured event into Slot 1–3 to tweak it, or click **Hot-Patch Open Event (`一键热更新当前屏幕事件`)** to live-edit an event window currently open on screen.
 - **Event Library Search (`事件库搜索`)**: Search Hearts of Iron IV localization files (and optionally local mods, toggled in One-Click Deploy) by keyword or Event ID to preview original text and options, then load into a slot for quick edits before the event triggers.
 - **Preset Scripts (`整蛊剧本包`)**: Includes 3 ready-to-use multi-event scripts plus JSON import/export for saving and sharing your own non-commercial scripts.
@@ -63,7 +65,7 @@
 
 1. Open **Mobile Remote (`手机遥控`)** on the host PC and enable LAN control. Optionally set your own 4-digit PIN (or leave blank for a random PIN).
 2. Connect your phone to the same local Wi-Fi network, scan the displayed QR code (or type the LAN URL), and enter the 4-digit PIN. The QR code encodes only the URL, never the PIN.
-3. Switch between Queue, Live Capture, Event Library, and Presets directly from your phone without leaving fullscreen HOI4.
+3. Switch between Queue, Upcoming Events, Live Capture, Event Library, and Presets directly from your phone without leaving fullscreen HOI4.
 4. Turn off LAN control or rotate the PIN when finished.
 
 > **Security Note:** LAN remote control uses unencrypted local HTTP. Never enable it on public Wi-Fi, never port-forward it to the internet, and allow Windows Firewall only on **Private Networks**. The controller always resets to localhost-only mode on restart.
