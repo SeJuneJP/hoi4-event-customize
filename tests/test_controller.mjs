@@ -62,7 +62,28 @@ try {
   const loc = join(game, 'localisation', 'simp_chinese');
   await mkdir(loc, { recursive: true });
   await writeFile(join(game, 'hoi4.exe'), 'fixture');
-  await writeFile(join(loc, 'events.yml'), 'l_simp_chinese:\n germany.4.t: "德奥合并"\n');
+  const focusDir = join(game, 'common', 'national_focus');
+  const eventDir = join(game, 'events');
+  await mkdir(focusDir, { recursive: true });
+  await mkdir(eventDir);
+  await writeFile(join(loc, 'events.yml'), `l_simp_chinese:
+ germany.4.t: "德奥合并"
+ germany.4.d: "奥地利的消息"
+ germany.4.a: "确认"
+ germany.24.t: "莱茵兰"
+ demo.2.t: "后续事件"
+ GER_rhineland: "莱茵兰再军事化"
+`);
+  await writeFile(join(focusDir, 'germany.txt'), `
+    focus_tree = { focus = { id = GER_rhineland completion_reward = {
+      country_event = germany.4 news_event = { id = germany.24 days = 3 }
+    } } }`);
+  await writeFile(join(eventDir, 'demo.txt'), `
+    country_event = { id = germany.4 title = germany.4.t desc = germany.4.d option = { name = germany.4.a } }
+    news_event = { id = germany.24 title = germany.24.t }
+    country_event = { id = demo.1 option = { country_event = demo.2 } }
+    country_event = { id = hidden.1 hidden = yes }
+    country_event = { id = demo.2 title = demo.2.t }`);
   await writeFile(join(temp, 'config.json'), JSON.stringify({ game_override: game }));
   // Keep the busy-port test below Windows' dynamic outbound port range.
   const firstPort = 27600 + Math.floor(Math.random() * 10000);
@@ -100,6 +121,9 @@ try {
   const offline = await checkConnection('offline');
   assert.equal(offline.attached, false);
   assert.equal(offline.checks[3].status, 'fail');
+  const emptyFeed = await get('/api/upcoming');
+  assert.equal(emptyFeed.status, 200);
+  assert.deepEqual(await emptyFeed.json(), { upcoming: [] });
   const blocked = await post('/api/slots', {}, base, { Origin: 'http://example.com' });
   assert.equal(blocked.status, 403, 'cross-origin mutation is rejected');
   const slots = [{ enabled: true, title: '测试', mode: 'fire_native', window_type: 'news' }, {}, {}];
@@ -167,6 +191,8 @@ try {
   let bridgeSlots = [{}, {}, { enabled: true, title: 'Bridge-only slot' }];
   let bridgeGlobal = true;
   let bridgeFire;
+  let bridgeAttached = true;
+  let manyEvents = false;
   let tokensReady = true;
   let hooksReady = true;
   let statusRequests = 0;
@@ -178,13 +204,32 @@ try {
     const path = new URL(req.url, 'http://127.0.0.1').pathname;
     if (path === '/api/status') {
       ++statusRequests;
-      response = { ...response, attached: true, hooks_ready: hooksReady, tokens_ready: tokensReady,
+      response = { ...response, attached: bridgeAttached, hooks_ready: hooksReady, tokens_ready: tokensReady,
         tokens_found: tokensReady ? 86 : 21, hoi4_version: '1.20.2.1',
         sync_queue_size: 7, global_enabled: bridgeGlobal, slots: bridgeSlots };
     }
     if (path === '/api/captured') response.events = [{
       seq: 1, event_id: 'demo.1', title: '桥接原文', desc: '正文', options: ['确认'],
     }];
+    if (path === '/api/upcoming') response = {
+      delayed_events: [
+        { event_id: 'hidden.1', fire_hour: 1, is_local_player: true },
+        { event_id: 'undated.1', fire_hour: 0, is_local_player: false },
+        { event_id: 'other.1', window_type: 'country', actor_tag: 2, country_tag: 'FRA',
+          fire_hour: 480, fire_date: '1936.01.20', is_local_player: false },
+        { event_id: 'later.1', window_type: 'country', actor_tag: 1, country_tag: 'GER',
+          fire_hour: 960, fire_date: '1936.02.09', is_local_player: true },
+        { event_id: 'germany.4', window_type: 'country', actor_tag: 1, country_tag: 'GER',
+          fire_hour: 720, fire_date: '1936.01.30', is_local_player: true },
+        { event_id: 'ep_prank.1', window_type: 'country', actor_tag: 1, country_tag: 'GER',
+          fire_hour: 96, fire_date: '1936.01.04', is_local_player: true },
+      ],
+      active_focuses: [{ focus_id: 'GER_rhineland', actor_tag: 1, country_tag: 'GER',
+        is_local_player: true, updated_ms: 1 }],
+    };
+    if (path === '/api/upcoming' && manyEvents)
+      response.delayed_events = Array.from({ length: 30 }, (_, i) =>
+        ({ event_id: `many.${i}`, fire_hour: 100 - i, is_local_player: true }));
     if (path === '/api/slots') {
       bridgeSlots = payload.slots;
       bridgeGlobal = payload.global_enabled;
@@ -230,11 +275,75 @@ try {
     let state;
     for (let i = 0; i < 20; ++i) {
       state = await (await get('/api/state')).json();
-      if (state.captured.length) break;
+      if (state.upcoming?.length) break;
       await delay(100);
     }
     assert.equal(state.captured[0].title, '桥接原文');
     assert.equal(state.status.sync_queue_size, 7);
+    assert.deepEqual(state.upcoming.map(row => [row.id, row.source]), [
+      ['germany.4', 'delayed'], ['later.1', 'delayed'], ['other.1', 'delayed'],
+      ['undated.1', 'delayed'], ['germany.24', 'focus'], ['demo.2', 'chain'],
+    ]);
+    assert.deepEqual(state.upcoming[0], {
+      id: 'germany.4', source: 'delayed', source_label: '即将触发 · 1936.01.30',
+      window_type: 'country', country_tag: 'GER', is_local_player: true, fire_date: '1936.01.30',
+      title: '德奥合并', desc: '奥地利的消息', options: ['确认'],
+    });
+    assert.equal(state.upcoming[3].source_label, '即将触发');
+    assert.equal(state.upcoming[4].source_label, '国策预告 · 莱茵兰再军事化');
+    assert.equal(state.upcoming[4].window_type, 'news');
+    assert.equal(state.upcoming[5].source_label, '后续连锁 · 接 桥接原文');
+    assert.deepEqual(await (await get('/api/upcoming')).json(), { upcoming: state.upcoming });
+    const liveStream = (await get('/api/events')).body.getReader();
+    const data = new TextDecoder().decode((await liveStream.read()).value);
+    await liveStream.cancel();
+    assert.deepEqual(JSON.parse(data.trim().slice(6)).upcoming, state.upcoming);
+    const library = await (await get('/api/loc/search?q=germany.24')).json();
+    assert.equal(library.results[0].window_type, 'news');
+
+    const fire = { title: '德奥合并', desc: '奥地利的消息', options: ['确认', '取消'],
+      window_type: 'news', target_scope: 'host' };
+    const beforeConfig = await readFile(join(temp, 'config.json'), 'utf8');
+    const beforeBridge = JSON.stringify(bridgeSlots);
+    const action = await post('/api/fire_upcoming', fire);
+    assert.equal(action.status, 200);
+    assert.equal((await action.json()).applied, true);
+    assert.equal(bridgeFire.slot.mode, 'fire_native');
+    assert.equal(bridgeFire.type, 'news');
+    for (const [key, value] of Object.entries(fire)) assert.deepEqual(bridgeFire.slot[key], value, key);
+    assert.deepEqual((await (await get('/api/state')).json()).slots, state.slots);
+    assert.equal(JSON.stringify(bridgeSlots), beforeBridge);
+    assert.equal(await readFile(join(temp, 'config.json'), 'utf8'), beforeConfig);
+    assert.equal((await post('/api/fire_upcoming', { ...fire, options: ['a', 'b', 'c', 'd', 'e'] })).status, 400);
+    assert.equal((await post('/api/fire_upcoming', { ...fire, window_type: 'invalid' })).status, 400);
+    assert.equal((await post('/api/fire_upcoming', { ...fire, title: 'bad\0text' })).status, 400);
+
+    const alternate = join(temp, 'alternate');
+    await mkdir(join(alternate, 'localisation', 'simp_chinese'), { recursive: true });
+    await mkdir(join(alternate, 'events'));
+    await writeFile(join(alternate, 'events', 'hidden.txt'), 'country_event = { id = hidden.1 hidden = yes }');
+    await writeFile(join(alternate, 'hoi4.exe'), 'alternate');
+    await writeFile(join(alternate, 'localisation', 'simp_chinese', 'other.yml'),
+      'l_simp_chinese:\n germany.4.t: "另一个标题"\n');
+    assert.equal((await post('/api/install/settings', { game_dir: alternate })).status, 200);
+    async function waitForFeed(firstId) {
+      for (let i = 0; i < 40; ++i) {
+        const { upcoming } = await (await get('/api/upcoming')).json();
+        if (upcoming[0]?.id === firstId) return upcoming;
+        await delay(100);
+      }
+      assert.fail(`Feed did not refresh for ${firstId}`);
+    }
+    const changed = await waitForFeed('germany.4');
+    assert.equal(changed[0].title, '另一个标题');
+    assert.ok(changed.every(row => row.source === 'delayed'), 'old graph must not survive game change');
+    manyEvents = true;
+    const limited = await waitForFeed('many.29');
+    assert.equal(limited.length, 25);
+    assert.equal(limited.at(-1).id, 'many.5');
+    bridgeAttached = false;
+    await checkConnection('offline');
+    assert.deepEqual(await (await get('/api/upcoming')).json(), { upcoming: [] });
   }
   console.log('Controller HTTP, persistence and SSE checks passed' +
     (lanIp ? ' (including LAN PIN)' : ' (LAN skipped: no private interface)') +

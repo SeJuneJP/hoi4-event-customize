@@ -1,6 +1,6 @@
 #include "http_server.hpp"
-#include "loc_scanner.hpp"
 #include "steam_installer.hpp"
+#include "upcoming.hpp"
 
 #include <embedded_webui.hpp>
 #include <httplib.h>
@@ -55,36 +55,46 @@ json defaults() {
 
 json blank_slots() { return json::array({defaults(), defaults(), defaults()}); }
 
-bool read_slots(const json& raw, json& slots) {
-    if (!raw.is_array() || raw.size() != 3) return false;
-    slots = blank_slots();
-    const std::map<std::string, std::set<std::string>> values{
+bool read_slot(const json& raw, json& slot) {
+    if (!raw.is_object()) return false;
+    slot = defaults();
+    static const std::map<std::string, std::set<std::string>> values{
         {"mode", {"hijack_next", "fire_native"}}, {"edit_style", {"replace", "patch", "hybrid"}},
         {"target_scope", {"all", "friends", "host"}}, {"window_type", {"country", "news"}}};
-    for (std::size_t i = 0; i < raw.size(); ++i) {
-        if (!raw[i].is_object()) return false;
-        for (const auto& [key, val] : raw[i].items()) {
-            if (!slots[i].contains(key)) continue;
-            if (val.type() != slots[i][key].type()) return false;
-            if (const auto it = values.find(key); it != values.end() && !it->second.count(val.get<std::string>()))
-                return false;
-            if (val.is_string() && val.get_ref<const std::string&>().size() > 4094) return false;
-            if (key == "options") {
-                if (val.size() > 4) return false;
-                for (const auto& entry : val)
-                    if (!entry.is_string() || entry.get_ref<const std::string&>().size() > 4094) return false;
-            }
-            if (key == "patch_rules") {
-                if (val.size() > 32) return false;
-                for (const auto& rule : val)
-                    if (!rule.is_object() || !rule.contains("find") || !rule["find"].is_string() ||
-                        !rule.contains("replace") || !rule["replace"].is_string() ||
-                        rule["find"].get_ref<const std::string&>().size() > 1024 ||
-                        rule["replace"].get_ref<const std::string&>().size() > 1024) return false;
-            }
-            slots[i][key] = val;
+    const auto valid_text = [](const json& field) {
+        if (!field.is_string()) return false;
+        const auto& text = field.get_ref<const std::string&>();
+        return text.size() <= 4094 && text.find('\0') == std::string::npos;
+    };
+    for (const auto& [key, val] : raw.items()) {
+        if (!slot.contains(key)) continue;
+        if (val.type() != slot[key].type()) return false;
+        if (const auto it = values.find(key); it != values.end() && !it->second.count(val.get<std::string>()))
+            return false;
+        if (val.is_string() && !valid_text(val)) return false;
+        if (key == "options" && (val.size() > 4 || !std::all_of(val.begin(), val.end(), valid_text))) return false;
+        if (key == "patch_rules") {
+            if (val.size() > 32) return false;
+            for (const auto& rule : val)
+                if (!rule.is_object() || !rule.contains("find") || !rule["find"].is_string() ||
+                    !rule.contains("replace") || !rule["replace"].is_string() ||
+                    rule["find"].get_ref<const std::string&>().size() > 1024 ||
+                    rule["replace"].get_ref<const std::string&>().size() > 1024) return false;
         }
+        slot[key] = val;
     }
+    return true;
+}
+
+bool read_slots(const json& raw, json& slots) {
+    if (!raw.is_array() || raw.size() != 3) return false;
+    auto parsed = json::array();
+    for (const auto& input : raw) {
+        json slot;
+        if (!read_slot(input, slot)) return false;
+        parsed.push_back(std::move(slot));
+    }
+    slots = std::move(parsed);
     return true;
 }
 
@@ -247,9 +257,11 @@ private:
     bool global_ = true;
     json live_ = {{"attached", false}};
     json captured_ = json::array();
+    json upcoming_ = json::array();
     std::uint64_t since_ = 0;
-    std::shared_ptr<EventLibrary> library_;
-    fs::path library_game_, library_mods_;
+    std::uint64_t bridge_epoch_ = 0, index_revision_ = 0;
+    std::shared_ptr<const EventIndex> index_;
+    std::uint64_t cached_index_revision_ = 0;
     mutable std::mutex control_;
     std::condition_variable control_changed_;
     struct LanChange { bool enabled; std::string ip, pin; };
@@ -281,7 +293,7 @@ private:
         const auto lan = lan_settings(local);
         std::lock_guard lock(state_);
         return {{"slots", slots_}, {"global_enabled", global_}, {"status", live_},
-                {"captured", captured_}, {"lan", lan}};
+                {"captured", captured_}, {"upcoming", upcoming_}, {"lan", lan}};
     }
 
     void save(const json& slots, bool enabled, const fs::path& game_override, bool scan_mods) {
@@ -337,7 +349,14 @@ private:
         json status;
         std::int64_t latency_ms;
         std::uint64_t cursor;
+        std::uint64_t epoch;
     };
+
+    void clear_bridge_feed() {
+        if (live_.value("attached", false)) ++bridge_epoch_;
+        since_ = 0;
+        upcoming_.clear();
+    }
 
     Probe probe_bridge(httplib::Client& client) {
         // A slow background poll must not overwrite a newer manual result.
@@ -350,12 +369,81 @@ private:
         if (status.is_object()) {
             for (const auto* key : {"attached", "hooks_ready", "tokens_ready"})
                 if (!status.contains(key) || !status[key].is_boolean()) status[key] = false;
+            if (status["attached"] == false) clear_bridge_feed();
             live_ = status;
         } else {
+            clear_bridge_feed();
             live_ = {{"attached", false}};
-            since_ = 0;
         }
-        return {std::move(status), latency.count(), since_};
+        return {std::move(status), latency.count(), since_, bridge_epoch_};
+    }
+
+    struct Catalog {
+        std::shared_ptr<const EventIndex> index;
+        std::uint64_t revision;
+    };
+
+    Catalog catalog() {
+        std::lock_guard cache_lock(library_mutex_);
+        fs::path game, mods;
+        std::uint64_t revision;
+        {
+            std::lock_guard lock(state_);
+            revision = index_revision_;
+            if (index_ && cached_index_revision_ == revision) return {index_, revision};
+            game = game_;
+            if (scan_mods_) mods = mods_;
+        }
+        auto index = std::make_shared<EventIndex>(game, mods);
+        index_ = index;
+        cached_index_revision_ = revision;
+        return {std::move(index), revision};
+    }
+
+    void poll_upcoming(httplib::Client& client, const Probe& probe) {
+        auto captures = client.Get("/api/captured?since=" + std::to_string(probe.cursor));
+        const auto items = captures && captures->status == 200
+            ? json::parse(captures->body, nullptr, false) : json{};
+        const auto* rows = items.is_array() ? &items :
+            (items.is_object() && items.contains("captured") ? &items["captured"] :
+             (items.is_object() && items.contains("events") ? &items["events"] : nullptr));
+        const auto response = client.Get("/api/upcoming");
+        const auto activity = response && response->status == 200
+            ? json::parse(response->body, nullptr, false) : json{};
+        auto recent = json::array();
+        {
+            std::lock_guard lock(state_);
+            if (!live_.value("attached", false) || bridge_epoch_ != probe.epoch) return;
+            if (rows && rows->is_array()) {
+                if (!probe.cursor) captured_.clear();
+                for (const auto& row : *rows) {
+                    if (!row.is_object() || !row.contains("seq") || !row["seq"].is_number_unsigned()) continue;
+                    const auto seq = row["seq"].get<std::uint64_t>();
+                    if (seq <= since_) continue;
+                    since_ = seq;
+                    captured_.push_back(row);
+                }
+                while (captured_.size() > 50) captured_.erase(captured_.begin());
+            }
+            if (since_)
+                for (auto i = (captured_.size() > 5 ? captured_.size() - 5 : 0); i < captured_.size(); ++i)
+                    recent.push_back(captured_[i]);
+        }
+        auto feed = json::array();
+        auto revision = std::optional<std::uint64_t>{};
+        const auto has_rows = [&](const char* key) {
+            const auto it = activity.find(key);
+            return it != activity.end() && it->is_array() && !it->empty();
+        };
+        if (!recent.empty() || has_rows("delayed_events") || has_rows("active_focuses")) {
+            const auto data = catalog();
+            feed = data.index->upcoming(activity, recent);
+            revision = data.revision;
+        }
+        std::lock_guard lock(state_);
+        if (live_.value("attached", false) && bridge_epoch_ == probe.epoch &&
+            (!revision || *revision == index_revision_))
+            upcoming_ = std::move(feed);
     }
 
     void poll_bridge() {
@@ -363,30 +451,11 @@ private:
             try {
                 auto client = bridge_client();
                 const auto probe = probe_bridge(client);
-                if (probe.status.is_object()) {
-                    const auto cursor = probe.cursor;
-                    const auto response = client.Get("/api/captured?since=" + std::to_string(cursor));
-                    if (response && response->status == 200) {
-                        const auto items = json::parse(response->body, nullptr, false);
-                        const auto* rows = items.is_array() ? &items :
-                            (items.is_object() && items.contains("captured") ? &items["captured"] :
-                             (items.is_object() && items.contains("events") ? &items["events"] : nullptr));
-                        if (rows && rows->is_array() && !rows->empty()) {
-                            std::lock_guard lock(state_);
-                            if (!cursor) captured_ = json::array();
-                            for (const auto& row : *rows) {
-                                if (!row.is_object() || !row.contains("seq") || !row["seq"].is_number_unsigned()) continue;
-                                const auto seq = row["seq"].get<std::uint64_t>();
-                                if (seq <= since_) continue;
-                                since_ = seq;
-                                captured_.push_back(row);
-                            }
-                            while (captured_.size() > 50) captured_.erase(captured_.begin());
-                        }
-                    }
-                }
+                if (probe.status.is_object() && probe.status.value("attached", false))
+                    poll_upcoming(client, probe);
             } catch (const std::exception&) {
                 std::lock_guard lock(state_);
+                clear_bridge_feed();
                 live_ = {{"attached", false}};
             }
             std::unique_lock lock(control_);
@@ -577,21 +646,23 @@ private:
         }
         if (body.contains("scan_mods") && !body["scan_mods"].is_boolean())
             return failure(res, 400, "scan_mods 必须是布尔值");
+        bool scan_mods;
         {
             std::lock_guard lock(state_);
             const auto override = body.contains("game_dir") ? detected : override_;
-            const auto scan_mods = body.value("scan_mods", scan_mods_);
+            scan_mods = body.value("scan_mods", scan_mods_);
+            auto game = override.empty() ? detect_game() : override;
             save(slots_, global_, override, scan_mods);
+            if (game_ != game || scan_mods_ != scan_mods) {
+                ++index_revision_;
+                upcoming_.clear();
+            }
             override_ = override;
-            game_ = override_.empty() ? detect_game() : override_;
+            game_ = std::move(game);
             scan_mods_ = scan_mods;
         }
-        {
-            std::lock_guard lock(library_mutex_);
-            library_.reset();
-        }
         auto data = install_status();
-        data["scan_mods"] = body.value("scan_mods", false);
+        data["scan_mods"] = scan_mods;
         reply(res, data);
     }
 
@@ -605,30 +676,11 @@ private:
                 return failure(res, 400, "limit 必须是数字");
             limit = std::clamp(std::stoi(value), 1, 100);
         }
-        fs::path game, mods;
-        {
-            std::lock_guard lock(state_);
-            game = game_;
-            if (scan_mods_) mods = mods_;
-        }
-        std::shared_ptr<EventLibrary> library;
-        {
-            std::lock_guard lock(library_mutex_);
-            if (!library_ || library_game_ != game || library_mods_ != mods) {
-                library_ = std::make_shared<EventLibrary>(scan_game_localisation(game, mods));
-                library_game_ = game;
-                library_mods_ = mods;
-            }
-            library = library_;
-        }
+        const auto index = catalog().index;
         auto results = json::array();
-        for (const auto& event : search_localisation(*library, q, limit)) {
-            auto options = json::array();
-            for (const auto& option : event.options) options.push_back(option.text);
-            results.push_back({{"id", event.id}, {"title", event.title}, {"desc", event.description},
-                               {"options", std::move(options)}});
-        }
-        reply(res, {{"results", results}, {"indexed", library->size()}});
+        for (const auto& event : search_localisation(index->library, q, limit))
+            results.push_back(index->content(event.id));
+        reply(res, {{"results", results}, {"indexed", index->library.size()}});
     }
 
     json current_bridge() {
@@ -729,6 +781,18 @@ private:
         reply(res, send_bridge(path, payload));
     }
 
+    void fire_upcoming(const json& body, httplib::Response& res) {
+        json item = {{"mode", "fire_native"}, {"enabled", true}, {"target_scope", "host"}};
+        for (const auto* field : {"title", "desc", "options", "window_type", "target_scope"})
+            if (const auto it = body.find(field); it != body.end()) item[field] = *it;
+        json slot;
+        if (!read_slot(item, slot) || slot["title"] == "")
+            return failure(res, 400, "提前发送内容或范围无效");
+        const auto type = slot["window_type"];
+        std::lock_guard lock(bridge_commands_);
+        reply(res, send_bridge("/api/fire_native", {{"slot", std::move(slot)}, {"type", type}, {"fire_native", true}}));
+    }
+
     std::unique_ptr<httplib::Server> make_server(bool rebind = false) {
         using HandlerResponse = httplib::Server::HandlerResponse;
         auto server = std::make_unique<httplib::Server>();
@@ -780,6 +844,14 @@ private:
         asset("/qrcode.js", web::qr, "text/javascript; charset=utf-8");
         asset("/api/presets", web::presets, utf8_json);
         server->Get("/api/state", [this](const auto& req, auto& res) { reply(res, snapshot(local_request(req))); });
+        server->Get("/api/upcoming", [this](const auto&, auto& res) {
+            json rows;
+            {
+                std::lock_guard lock(state_);
+                rows = upcoming_;
+            }
+            reply(res, {{"upcoming", std::move(rows)}});
+        });
         server->Get("/api/connection/check", [this](const auto&, auto& res) { reply(res, check_connection()); });
         server->Get("/api/install/status", [this](const auto& req, auto& res) {
             if (!local_request(req)) return failure(res, 403, "部署仅限本机");
@@ -822,7 +894,7 @@ private:
         server->Post("/login", [this](const auto& req, auto& res) {
             login({{"pin", req.has_param("pin") ? req.get_param_value("pin") : ""}}, res, true);
         });
-        for (const auto* path : {"/api/login", "/api/slots", "/api/lan", "/api/sync_now", "/api/fire_native",
+        for (const auto* path : {"/api/login", "/api/slots", "/api/lan", "/api/sync_now", "/api/fire_native", "/api/fire_upcoming",
                                  "/api/hot_patch", "/api/advance", "/api/clear_all", "/api/install/settings",
                                  "/api/install/bridge", "/api/uninstall/bridge", "/api/install/mod"}) {
             server->Post(path, [this, route = std::string(path)](const auto& req, auto& res) {
@@ -836,6 +908,7 @@ private:
                 if (route == "/api/login") return login(body, res, false);
                 if (route == "/api/slots") return draft(body, res);
                 if (route == "/api/lan") return change_lan(body, res);
+                if (route == "/api/fire_upcoming") return fire_upcoming(body, res);
                 if (route.rfind("/api/install/", 0) == 0 || route.rfind("/api/uninstall/", 0) == 0) {
                     std::lock_guard lock(installation_);
                     if (route == "/api/install/settings") return settings(body, res);

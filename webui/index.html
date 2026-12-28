@@ -55,7 +55,8 @@
       <span id="lan-state" class="telemetry-last">本机模式</span>
     </div>
     <nav class="mobile-nav" aria-label="工作区">
-      <button class="mobile-tab selected" data-panel="workspace" aria-pressed="true">事件队列</button>
+      <button class="mobile-tab" data-panel="workspace" aria-pressed="false">事件队列</button>
+      <button class="mobile-tab selected" data-panel="intel" data-tab="upcoming" aria-pressed="true">即将弹出</button>
       <button class="mobile-tab" data-panel="intel" data-tab="capture" aria-pressed="false">实时捕获</button>
       <button class="mobile-tab" data-panel="intel" data-tab="library" aria-pressed="false">事件库</button>
       <button class="mobile-tab" data-panel="intel" data-tab="presets" aria-pressed="false">剧本</button>
@@ -123,11 +124,16 @@
         <div class="section-head"><div><div class="eyebrow">02 <span>／</span> 情报站</div><h2 id="intel-title">事件情报</h2></div><svg class="icon intel-icon"><use href="#i-capture"/></svg></div>
         <div class="intel-tools">
           <div class="tabs" role="tablist" aria-label="事件情报">
-            <button data-intel="capture" id="tab-capture" role="tab" aria-selected="true">实时捕获</button>
+            <button data-intel="upcoming" id="tab-upcoming" role="tab" aria-selected="true">即将弹出</button>
+            <button data-intel="capture" id="tab-capture" role="tab" aria-selected="false">实时捕获</button>
             <button data-intel="library" id="tab-library" role="tab" aria-selected="false">事件库搜索</button>
             <button data-intel="presets" id="tab-presets" role="tab" aria-selected="false">整蛊剧本包</button>
           </div>
-          <section id="capture-panel" class="intel-panel" role="tabpanel" aria-labelledby="tab-capture">
+          <section id="upcoming-panel" class="intel-panel" role="tabpanel" aria-labelledby="tab-upcoming">
+            <div class="panel-label"><span>排期与预测</span><span id="upcoming-number" role="status">0 条待弹出</span></div>
+            <div id="upcoming"></div>
+          </section>
+          <section id="capture-panel" class="intel-panel" role="tabpanel" aria-labelledby="tab-capture" hidden>
             <div class="panel-label"><span><span class="status-dot"></span>事件记录</span><span id="capture-number">0 条</span></div>
             <div id="captures"></div>
           </section>

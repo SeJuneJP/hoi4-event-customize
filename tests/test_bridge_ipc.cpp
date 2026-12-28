@@ -55,6 +55,64 @@ int main() {
     const auto events = response(client.Get("/api/captured?since=0"), 200)["events"];
     check(events.size() == 2 && events[0]["event_id"] == "news.1" && events[0]["window_type"] == "news",
           "capture schema does not match controller");
+    const auto empty = response(client.Get("/api/upcoming"), 200);
+    check(empty["delayed_events"] == json::array() && empty["active_focuses"] == json::array(),
+          "upcoming feed must start with two empty arrays");
+    check(!response(client.Get("/api/upcoming", {{"Origin", "https://example.net"}}), 403)["ok"].get<bool>(),
+          "upcoming feed must reject a browser origin");
+    {
+        std::lock_guard lock(state.mutex);
+        state.upcoming.observe_session(1000);
+        state.local_actor_tag = 8;
+        state.upcoming.add_delayed(1, {"news.1", EventWindowType::News, 7, "ENG", 17000000});
+        state.upcoming.add_delayed(2, {"germany.4", EventWindowType::Country, 8, "GER", 60761040});
+        state.upcoming.add_delayed(1, {"news.1", EventWindowType::News, 7, "ENG", 60761041});
+        state.upcoming.add_delayed(3, {"ep_prank.1", EventWindowType::Country, 8, "GER", 1});
+        state.upcoming.set_focus(7, {"ENG_rearm", "ENG", 42});
+        state.upcoming.set_focus(8, {"GER_rhineland", "GER", 43});
+        state.upcoming.set_focus(8, {"GER_anschluss", "GER", 44});
+    }
+    const auto pending = response(client.Get("/api/upcoming"), 200);
+    check(pending["delayed_events"].size() == 2, "pending feed must skip prank events");
+    const auto first = pending["delayed_events"][0];
+    check(first["event_id"] == "germany.4" && first["window_type"] == "country" &&
+          first["actor_tag"] == 8 && first["country_tag"] == "GER" &&
+          first["fire_hour"] == 60761040 && first["fire_date"] == "1936.03.12" && first["is_local_player"] == true,
+          "pending feed must be sorted by earliest fire hour and retain event identity");
+    check(pending["delayed_events"][1]["window_type"] == "news" &&
+          pending["delayed_events"][1]["is_local_player"] == false, "remote news data lost");
+    check(pending["active_focuses"].size() == 2 && pending["active_focuses"][1]["focus_id"] == "GER_anschluss" &&
+          pending["active_focuses"][1]["country_tag"] == "GER" && pending["active_focuses"][1]["updated_ms"] == 44 &&
+          pending["active_focuses"][1]["is_local_player"] == true, "latest focus for country was not retained");
+    {
+        std::lock_guard lock(state.mutex);
+        state.local_actor_tag = 7;
+        state.upcoming.remove_delayed(2);
+        state.upcoming.set_focus(8, {});
+    }
+    const auto remaining = response(client.Get("/api/upcoming"), 200);
+    check(remaining["delayed_events"].size() == 1 && remaining["delayed_events"][0]["event_id"] == "news.1" &&
+          remaining["delayed_events"][0]["is_local_player"] == true, "removal or player country change was not reflected");
+    check(remaining["active_focuses"].size() == 1 && remaining["active_focuses"][0]["focus_id"] == "ENG_rearm",
+          "clearing the current focus must remove its prediction");
+    {
+        std::lock_guard lock(state.mutex);
+        state.upcoming.remove_delayed(1);
+        for (std::uintptr_t key = 4; key < 107; ++key)
+            state.upcoming.add_delayed(key, {"news.2", EventWindowType::News, 7, "ENG", 17000000 + int(key)});
+        state.upcoming.add_delayed(107, {"news.3", EventWindowType::News, 7, "ENG", 16800000});
+    }
+    const auto bounded = response(client.Get("/api/upcoming"), 200)["delayed_events"];
+    check(bounded.size() == 100 && bounded[0]["event_id"] == "news.3" && bounded.back()["fire_hour"] == 17000102,
+          "pending feed must cap at 100 and prioritize earlier events over farther ones");
+    {
+        std::lock_guard lock(state.mutex);
+        state.upcoming.observe_session(1000);
+        check(!state.upcoming.delayed().empty(), "a regular tick must not clear upcoming events");
+        state.upcoming.observe_session(1001);
+    }
+    check(response(client.Get("/api/upcoming"), 200) == empty,
+          "switching sessions must not retain old focuses or delayed events");
 
     const json slot = {{"title", "A"}, {"mode", "fire_native"}, {"window_type", "news"}, {"enabled", true}};
     post("/api/slots", {{"slots", json::array({slot})}}, 400);

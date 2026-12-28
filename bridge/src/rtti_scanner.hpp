@@ -12,7 +12,9 @@ struct GameImage {
         PostCommand, ButtonVtable, SelectOption, Setup, Destroy, SetText, Pump,
         TitleReturn, DescReturn, OptionReturn, ResolveDefinition,
         ScriptedEffectVtable, ScriptedEffectCtor, GetScriptedWindowDatabase, ScriptedWindowDatabase,
-        FindScriptedWindowTemplate, FindScriptedEffect, ScopeCtor, ScopeSetCountry, ScopeDtor, Count
+        FindScriptedWindowTemplate, FindScriptedEffect, ScopeCtor, ScopeSetCountry, ScopeDtor,
+        DelayedEventVtable, DelayedEventCtor, DelayedEventDtor,
+        SetNationalFocusCommandVtable, SetCurrentFocus, AssignCurrentFocus, Count
     };
 
     std::array<std::uintptr_t, Count> locations{};

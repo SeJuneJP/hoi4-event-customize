@@ -1,5 +1,6 @@
 #include "ipc_server.hpp"
 #include "bridge_state.hpp"
+#include "upcoming_game.hpp"
 
 #include "httplib.h"
 #include "json.hpp"
@@ -163,6 +164,27 @@ void configure_ipc(httplib::Server& server, BridgeState& state, std::string expe
                     {"title", event.title}, {"desc", event.desc}, {"options", event.options}});
         }
         reply(res, {{"events", std::move(events)}});
+    });
+    server.Get("/api/upcoming", [&state](const auto&, auto& res) {
+        auto events = json::array();
+        auto focuses = json::array();
+        {
+            std::lock_guard lock(state.mutex);
+            const auto is_local = [tag = state.local_actor_tag](std::int32_t actor) {
+                return tag > 0 && tag == actor;
+            };
+            for (const auto& entry : state.upcoming.delayed()) {
+                const auto& event = entry.second;
+                events.push_back({{"event_id", event.event_id}, {"window_type", window_name(event.window_type)},
+                    {"actor_tag", event.actor_tag}, {"country_tag", event.country_tag},
+                    {"is_local_player", is_local(event.actor_tag)}, {"fire_hour", event.fire_hour},
+                    {"fire_date", fire_date(event.fire_hour)}});
+            }
+            for (const auto& [actor, focus] : state.upcoming.focuses())
+                focuses.push_back({{"focus_id", focus.focus_id}, {"actor_tag", actor}, {"country_tag", focus.country_tag},
+                    {"is_local_player", is_local(actor)}, {"updated_ms", focus.updated_ms}});
+        }
+        reply(res, {{"delayed_events", std::move(events)}, {"active_focuses", std::move(focuses)}});
     });
     post(server, "/api/slots", [&state](const json& body, auto& res) {
         const auto& values = body.at("slots");

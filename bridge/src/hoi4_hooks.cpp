@@ -1,5 +1,6 @@
 #include "bridge_state.hpp"
 #include "scripted_gui.hpp"
+#include "upcoming_game.hpp"
 
 #include <windows.h>
 #include <MinHook.h>
@@ -17,6 +18,8 @@ using Destroy = void* (*)(void*, unsigned);
 using SetText = void (*)(void*, GameString*);
 using Allocate = void* (*)(std::size_t);
 using Resolve = void* (*)(const void*);
+using ConstructDelayed = void* (*)(void*, void*, const std::int32_t*, void*, std::int32_t);
+using AssignFocus = void (*)(void*, void*);
 
 template <typename T>
 T field(const void* object, std::size_t offset) {
@@ -49,6 +52,9 @@ struct Runtime {
     BridgeState* state;
     Method setup{}, select{}, pump{};
     Destroy destroy{};
+    ConstructDelayed construct_delayed{};
+    Destroy destroy_delayed{};
+    AssignFocus assign_focus{};
     SetText set_text{};
     std::atomic<DWORD> ui_thread{0};
     ScriptedGuiTable gui;
@@ -66,6 +72,62 @@ void describe(CapturedEvent& event, const void* definition) {
     if (!definition) return;
     event.event_id = field<GameString>(definition, 0x40).view();
     event.window_type = field<std::uint8_t>(definition, 0x424) ? EventWindowType::News : EventWindowType::Country;
+}
+
+const void* player_state(const GameImage& game) {
+    return *reinterpret_cast<void* const*>(game[G::PlayerState]);
+}
+
+void* delayed_ctor_hook(void* self, void* definition, const std::int32_t* actor, void* scope, std::int32_t delay) {
+    auto& rt = *runtime;
+    auto* result = rt.construct_delayed(self, definition, actor, scope, delay);
+    if (!result || !definition) return result;
+    try {
+        const auto* session = player_state(rt.game);
+        const auto tag = game_field<std::int32_t>(result, 0xc0);
+        DelayedEvent event{
+            game_id(definition, 0x40),
+            game_field<std::uint8_t>(definition, 0x424) ? EventWindowType::News : EventWindowType::Country,
+            tag, country_tag(session, tag), fire_hour(game_field<std::int32_t>(session, 0x468), delay)
+        };
+        std::lock_guard lock(rt.state->mutex);
+        rt.state->upcoming.observe_session(reinterpret_cast<Addr>(session));
+        rt.state->upcoming.add_delayed(reinterpret_cast<Addr>(result), std::move(event));
+    } catch (...) {
+        log("Could not retain delayed event");
+    }
+    return result;
+}
+
+void* delayed_dtor_hook(void* self, unsigned flags) {
+    auto& rt = *runtime;
+    try {
+        std::lock_guard lock(rt.state->mutex);
+        rt.state->upcoming.remove_delayed(reinterpret_cast<Addr>(self));
+    } catch (...) {
+        log("Could not remove delayed event");
+    }
+    return rt.destroy_delayed(self, flags);
+}
+
+// SetCurrentFocus forwards to this manager. Completion also calls it directly
+// with a null focus. Read the committed value in case the assignment nested.
+void assign_focus_hook(void* manager, void* focus) {
+    auto& rt = *runtime;
+    rt.assign_focus(manager, focus);
+    try {
+        const auto* session = player_state(rt.game);
+        const auto* country = game_field<const void*>(manager, 0x08);
+        const auto tag = game_field<std::int32_t>(country, 0x08);
+        if (tag <= 0) return;
+        const auto* current = game_field<const void*>(manager, 0x10);
+        ActiveFocus active{game_id(current, 0x18), country_tag(session, tag), GetTickCount64()};
+        std::lock_guard lock(rt.state->mutex);
+        rt.state->upcoming.observe_session(reinterpret_cast<Addr>(session));
+        rt.state->upcoming.set_focus(tag, std::move(active));
+    } catch (...) {
+        log("Could not retain current focus");
+    }
 }
 
 void publish_active(Runtime& rt) {
@@ -275,12 +337,16 @@ void tick(Runtime& rt) {
     apply_pending(rt);
     auto& state = *rt.state;
     rt.gui.update(rt.game, now);
+    const auto* current_state = player_state(rt.game);
+    const auto country = current_state ? local_tag(rt.game) : 0;
     if (rt.gui.ready() && !rt.logged_ready) {
         log("Resolved ep_sync_receiver_gui and all %zu button effects", rt.gui.found() - 1);
         rt.logged_ready = true;
     }
     {
         std::lock_guard lock(state.mutex);
+        state.upcoming.observe_session(reinterpret_cast<Addr>(current_state));
+        state.local_actor_tag = country;
         state.tokens_found = rt.gui.found();
         state.tokens_ready = rt.gui.ready();
         if (!state.tokens_ready) return;
@@ -289,7 +355,6 @@ void tick(Runtime& rt) {
     }
     auto* session = virtual_get(rt.game[G::GameApp], 0x88);
     if (!session) return;
-    const auto country = local_tag(rt.game);
     if (country <= 0) return;
     for (unsigned i = 0; i < 10; ++i) {
         SyncAction action;
@@ -353,13 +418,16 @@ bool install_hooks(BridgeState& state) {
         !hook(G::Destroy, destroy_hook, runtime->destroy) ||
         !hook(G::Setup, setup_hook, runtime->setup) ||
         !hook(G::SelectOption, select_hook, runtime->select) ||
+        !hook(G::DelayedEventDtor, delayed_dtor_hook, runtime->destroy_delayed) ||
+        !hook(G::DelayedEventCtor, delayed_ctor_hook, runtime->construct_delayed) ||
+        !hook(G::AssignCurrentFocus, assign_focus_hook, runtime->assign_focus) ||
         !hook(G::Pump, pump_hook, runtime->pump) || MH_ApplyQueued() != MH_OK) {
         MH_Uninitialize();
         return false;
     }
     std::lock_guard lock(state.mutex);
     state.hooks_ready = true;
-    log("Event window, option and pump hooks ready");
+    log("Event window, option, delayed event, focus and pump hooks ready");
     return true;
 }
 

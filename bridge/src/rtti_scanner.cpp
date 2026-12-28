@@ -99,6 +99,7 @@ constexpr std::array<Rva, G::Count> known{
     0x22ce230, 0x2ad14f8, 0x15dd190, 0x12cf6f0, 0x12cd5a0, 0x2351d90, 0x21365b0,
     0x12cf9a1, 0x12d054c, 0x12cd8fd, 0x228e830,
     0x2a1fe30, 0x11d4c80, 0xb07de0, 0x33ede28, 0xb0ea80, 0xb0e960, 0x57d580, 0x583010, 0x57dc90,
+    0x2870398, 0x1212e40, 0x7180b0, 0x2a1f3b8, 0x75adb0, 0x2f42f0,
 };
 constexpr std::array names{
     "operator new", "operator delete", "g_pGameApp", "g_pGameApp2",
@@ -107,6 +108,8 @@ constexpr std::array names{
     "CExecuteScriptedWindowEffect vtable", "ScriptedEffectCtor", "GetScriptedWindowDatabase",
     "g_pScriptedWindowDatabase", "FindScriptedWindowTemplate", "FindScriptedEffect",
     "ScopeCtor", "ScopeSetCountry", "ScopeDtor",
+    "CDelayedEvent vtable", "DelayedEventCtor", "DelayedEventDtor",
+    "CSetNationalFocusCommand vtable", "SetCurrentFocus", "AssignCurrentFocus",
 };
 static_assert(names.size() == G::Count);
 
@@ -126,6 +129,47 @@ bool scripted_ctor(const Image& image, Rva start, Rva vtable) {
         image.bytes(start + 0xa4, "\x49\x8d\x4d\x78\x48\x8b\xd6"sv) &&
         image.call_target(start + 0x9e) &&
         image.call_target(start + 0x9e) == image.call_target(start + 0xab);
+}
+
+bool delayed_ctor(const Image& image, Rva start, Rva vtable) {
+    return image.code.has(start, 0x7b) &&
+        image.bytes(start, "\x48\x89\x5c\x24\x10\x48\x89\x74\x24\x18"sv) &&
+        image.bytes(start + 0x23, "\x48\x8d\x05"sv) && image.relative(start + 0x2a) == vtable &&
+        image.bytes(start + 0x2a, "\x48\x89\x01\x48\x89\x51\x08\x49\x8b\xd1"sv) &&
+        image.bytes(start + 0x3e, "\x8b\x07\x41\x89\x86\xc0\x00\x00\x00\x8b\x44\x24\x50"
+                                  "\x41\x89\x86\xc4\x00\x00\x00"sv);
+}
+
+bool resolve_upcoming_calls(const Image& image, std::array<Rva, G::Count>& r) {
+    const auto delayed = r[G::DelayedEventVtable];
+    const auto command = r[G::SetNationalFocusCommandVtable];
+    if (!image.constants.has(delayed, 0x18) || !image.constants.has(command, 0xb8)) return false;
+    const auto dtor = image.pointer(delayed);
+    if (!image.bytes(dtor, "\x48\x89\x5c\x24\x08\x57\x48\x83\xec\x20\x48\x8b\xf9\x8b\xda\x48\x83\xc1\x10"sv) ||
+        image.call_target(dtor + 0x13) != r[G::ScopeDtor] ||
+        !image.bytes(dtor + 0x18, "\xf6\xc3\x01\x74\x0d\xba\xc8\x00\x00\x00"sv) ||
+        image.call_target(dtor + 0x25) != r[G::Release]) return false;
+    r[G::DelayedEventDtor] = dtor;
+
+    // Execute tail-jumps to CCountry::SetCurrentFocus. The command writer
+    // serializes the same pointer's +0x18 string. The inner assignment also
+    // handles completion/cancellation paths that bypass the command entirely.
+    const auto execute = image.pointer(command + 0x50);
+    const auto write = image.pointer(command + 0xb0);
+    if (!image.code.has(execute, 0x23) || !image.bytes(execute + 9, "\x48\x83\xc1\x28\xe8"sv) ||
+        !image.bytes(execute + 0x12, "\x48\x8b\x53\x30\x48\x8b\xc8\x48\x83\xc4\x20\x5b\xe9"sv) ||
+        !image.bytes(write + 0x2c, "\x4c\x8b\x43\x30\x45\x33\xc9\x49\x83\xc0\x18"sv)) return false;
+    const auto set = image.relative(execute + 0x23);
+    if (!image.bytes(set, "\x4c\x8b\xdc\x49\x89\x5b\x18\x55\x56\x57"sv) ||
+        !image.bytes(set + 0xd5, "\x48\x8b\xd6\x48\x8b\x8b\x80\x13\x00\x00"sv) ||
+        !image.bytes(set + 0xed, "\x4c\x8d\x43\x08"sv)) return false;
+    r[G::SetCurrentFocus] = set;
+    const auto assign = image.call_target(set + 0xdf);
+    if (!image.bytes(assign, "\x48\x89\x5c\x24\x18\x55\x56\x57"sv) ||
+        !image.bytes(assign + 0x1c, "\x48\x8b\xf1\x48\x89\x51\x10"sv) ||
+        !image.bytes(assign + 0x5d, "\x48\x8b\x4e\x08"sv)) return false;
+    r[G::AssignCurrentFocus] = assign;
+    return true;
 }
 
 bool resolve_scripted_calls(const Image& image, std::array<Rva, G::Count>& r) {
@@ -164,7 +208,8 @@ bool valid(const Image& image, const std::array<Rva, G::Count>& r) {
     for (auto i : {G::ButtonVtable, G::ScriptedEffectVtable})
         if (!image.constants.has(r[i], 0x58) || !image.code.has(image.pointer(r[i]))) return false;
     auto linked = r;
-    if (!resolve_scripted_calls(image, linked) || linked != r ||
+    if (!resolve_scripted_calls(image, linked) || !resolve_upcoming_calls(image, linked) || linked != r ||
+        !delayed_ctor(image, r[G::DelayedEventCtor], r[G::DelayedEventVtable]) ||
         !scripted_ctor(image, r[G::ScriptedEffectCtor], r[G::ScriptedEffectVtable])) return false;
     for (auto i : {G::TitleReturn, G::DescReturn, G::OptionReturn}) {
         if (!image.code.has(r[i] - 5, 5) || image.base[r[i] - 5] != 0xe8 || image.relative(r[i]) != r[G::SetText])
@@ -187,16 +232,23 @@ bool dynamic(const Image& image, std::array<Rva, G::Count>& r) {
     const auto select = image.vtable(".?AVCSelectEventOptionCommand@@\0"sv);
     r[G::ButtonVtable] = image.vtable(".?AVCExecuteButtonCommand@@\0"sv);
     r[G::ScriptedEffectVtable] = image.vtable(".?AVCExecuteScriptedWindowEffect@@\0"sv);
+    r[G::DelayedEventVtable] = image.vtable(".?AVCDelayedEvent@@\0"sv);
+    r[G::SetNationalFocusCommandVtable] = image.vtable(".?AVCSetNationalFocusCommand@@\0"sv);
     if (!window || !select || !r[G::ButtonVtable] || !r[G::ScriptedEffectVtable] ||
+        !r[G::DelayedEventVtable] || !r[G::SetNationalFocusCommandVtable] ||
         !resolve_scripted_calls(image, r)) return false;
     for (Rva ref = image.code.start + 0x47; image.code.has(ref, 7); ++ref) {
-        if (image.base[ref] != 0x48 || !image.bytes(ref, "\x48\x8d\x05"sv) ||
-            image.relative(ref + 7) != r[G::ScriptedEffectVtable] ||
-            !scripted_ctor(image, ref - 0x47, r[G::ScriptedEffectVtable])) continue;
-        if (r[G::ScriptedEffectCtor]) return false;
-        r[G::ScriptedEffectCtor] = ref - 0x47;
+        if (image.base[ref] != 0x48 || !image.bytes(ref, "\x48\x8d\x05"sv)) continue;
+        const auto vtable = image.relative(ref + 7);
+        if (vtable == r[G::ScriptedEffectVtable] && scripted_ctor(image, ref - 0x47, vtable)) {
+            if (r[G::ScriptedEffectCtor]) return false;
+            r[G::ScriptedEffectCtor] = ref - 0x47;
+        } else if (vtable == r[G::DelayedEventVtable] && delayed_ctor(image, ref - 0x23, vtable)) {
+            if (r[G::DelayedEventCtor]) return false;
+            r[G::DelayedEventCtor] = ref - 0x23;
+        }
     }
-    if (!r[G::ScriptedEffectCtor]) return false;
+    if (!r[G::ScriptedEffectCtor] || !r[G::DelayedEventCtor]) return false;
     r[G::Destroy] = image.pointer(window);
     r[G::SelectOption] = image.pointer(select + 0x50);
     if (!image.code.has(r[G::SelectOption], 0x44)) return false;
@@ -214,6 +266,7 @@ bool dynamic(const Image& image, std::array<Rva, G::Count>& r) {
     const auto set = r[G::SetText];
     if (!image.bytes(set + 0x73, "\xe8"sv)) return false;
     r[G::Release] = image.relative(set + 0x78);
+    if (!resolve_upcoming_calls(image, r)) return false;
     // Validate the allocation, command vtable and session post as one linked constructor sequence.
     for (Rva p = image.code.start + 0x80; image.code.has(p, 0x80); ++p) {
         if (image.base[p] != 0x48 || !image.bytes(p, session_sig) ||

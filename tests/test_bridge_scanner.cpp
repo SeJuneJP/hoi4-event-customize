@@ -1,5 +1,6 @@
 #include "rtti_scanner.hpp"
 #include "scripted_gui.hpp"
+#include "upcoming_game.hpp"
 
 #include <windows.h>
 #include <cstdarg>
@@ -24,6 +25,32 @@ void check(bool ok, const char* message) {
     if (ok) return;
     std::fprintf(stderr, "%s\n", message);
     std::exit(7);
+}
+
+void test_upcoming_game() {
+    check(fire_hour(60759360, 1680) == 60761040, "delays are relative to the game clock");
+    check(fire_date(60761040) == "1936.03.12" && fire_date(60760776) == "1936.03.01",
+          "game dates use 365-day years, even in 1936");
+    check(fire_date(60759359) == "1935.12.31", "wrong game hour epoch or year boundary");
+    check(fire_date(0).empty() && !fire_hour(0, 100) && !fire_hour(60759360, INT32_MAX),
+          "invalid or overflowed game dates must stay unavailable");
+    alignas(8) unsigned char storage[0x470]{};
+    GameString tags[3]{GameString{}, GameString::borrow("GER"), GameString::borrow("X01")};
+    const auto* table = tags;
+    std::memcpy(storage + 0x358, &table, sizeof(table));
+    const std::int32_t count = 3;
+    std::memcpy(storage + 0x364, &count, sizeof(count));
+    check(country_tag(storage, 1) == "GER" && country_tag(storage, 2) == "X01", "country tag lookup failed");
+    check(country_tag(storage, 3).empty() && country_tag(nullptr, 1).empty() && country_tag(storage, -1).empty(),
+          "unexpected lookup outside country tag table");
+    const auto id = GameString::borrow("GER_a_long_focus_id");
+    std::memcpy(storage + 0x18, &id, sizeof(id));
+    check(game_id(storage, 0x18) == "GER_a_long_focus_id" && game_id(nullptr, 0x18).empty(),
+          "long focus IDs need an owned copy and empty focus needs clearing");
+    auto invalid = id;
+    invalid.ptr = reinterpret_cast<char*>(1);
+    std::memcpy(storage + 0x18, &invalid, sizeof(invalid));
+    check(game_id(storage, 0x18).empty(), "unreadable string storage must not crash the game");
 }
 
 void test_dispatch() {
@@ -111,6 +138,7 @@ void test_dispatch() {
 
 int wmain(int argc, wchar_t** argv) {
     using namespace ep::bridge;
+    test_upcoming_game();
     test_dispatch();
     if (scan_game(GetModuleHandleW(nullptr))) return 1;
     if (argc == 1) return 0;
@@ -136,10 +164,13 @@ int wmain(int argc, wchar_t** argv) {
         {G::FindScriptedWindowTemplate, 0xb0ea80}, {G::FindScriptedEffect, 0xb0e960},
         {G::ScopeCtor, 0x57d580}, {G::ScopeSetCountry, 0x583010}, {G::ScopeDtor, 0x57dc90},
         {G::Allocate, 0x25aa6fc}, {G::PostCommand, 0x22ce230},
+        {G::DelayedEventVtable, 0x2870398}, {G::DelayedEventCtor, 0x1212e40}, {G::DelayedEventDtor, 0x7180b0},
+        {G::SetNationalFocusCommandVtable, 0x2a1f3b8}, {G::SetCurrentFocus, 0x75adb0},
+        {G::AssignCurrentFocus, 0x2f42f0},
     };
     for (const auto& [symbol, rva] : expected) {
         if ((*exact)[symbol] != base + rva) {
-            std::fprintf(stderr, "Missing scripted GUI RVA %#x\n", rva);
+            std::fprintf(stderr, "Missing bridge RVA %#x\n", rva);
             return 6;
         }
     }

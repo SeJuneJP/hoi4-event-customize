@@ -1,4 +1,5 @@
 #include "loc_scanner.hpp"
+#include "event_graph.hpp"
 
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -54,23 +55,28 @@ int rank(const LocalEvent& event, std::string_view query) {
     return folded(event.description).find(query) != std::string::npos ? 4 : -1;
 }
 
-void scan_tree(const fs::path& directory, EventLibrary& library, bool only_events) {
+// Keys point into a stable graph, so unrelated localisation lines need no allocations.
+using Translations = std::unordered_map<std::string_view, std::string>;
+void parse_lines(std::istream& input, EventLibrary& library, Translations& translations);
+
+void scan_tree(const fs::path& directory, EventLibrary& library, Translations& translations) {
     std::error_code error;
     std::vector<fs::path> files;
     for (fs::recursive_directory_iterator it(directory, fs::directory_options::skip_permission_denied, error), end;
          !error && it != end; it.increment(error)) {
         const auto path = it->path();
-        if (path.extension() == ".yml" && it->is_regular_file(error) &&
-            (!only_events || folded(path.filename().u8string()).find("event") != std::string::npos))
+        if (path.extension() == ".yml" && it->is_regular_file(error))
             files.push_back(path);
         error.clear();
     }
     std::sort(files.begin(), files.end());
-    for (const auto& file : files) scan_localisation_file(file, library);
-}
+    for (const auto& file : files) {
+        std::ifstream input(file, std::ios::binary);
+        if (input) parse_lines(input, library, translations);
+    }
 }
 
-void parse_localisation(std::istream& input, EventLibrary& library) {
+void parse_lines(std::istream& input, EventLibrary& library, Translations& translations) {
     std::string buffer;
     bool first = true;
     while (std::getline(input, buffer)) {
@@ -83,9 +89,12 @@ void parse_localisation(std::istream& input, EventLibrary& library) {
         if (colon == line.npos) continue;
         const auto key = trimmed(line.substr(0, colon));
         const auto dot = key.rfind('.');
-        if (dot == key.npos || dot == 0 || dot + 2 != key.size()) continue;
-        const char suffix = key.back();
-        if (suffix != 't' && (suffix < 'a' || suffix > 'z')) continue;
+        const auto suffix = dot == key.npos || !dot ? std::string_view{} : key.substr(dot + 1);
+        const bool conventional = key.find('.') < dot &&
+            ((suffix.size() == 1 && suffix[0] >= 'a' && suffix[0] <= 'z') ||
+             suffix == "title" || suffix == "desc");
+        const auto translation = translations.find(key);
+        if (!conventional && translation == translations.end()) continue;
 
         auto rest = trimmed(line.substr(colon + 1));
         while (!rest.empty() && rest.front() >= '0' && rest.front() <= '9') rest.remove_prefix(1);
@@ -106,19 +115,56 @@ void parse_localisation(std::istream& input, EventLibrary& library) {
             }
         }
         if (!closed) continue;
+        if (translation != translations.end()) translation->second = text;
+        if (!conventional) continue;
         const std::string id(key.substr(0, dot));
         auto& entry = library[id];
         entry.id = id;
-        if (suffix == 't') entry.title = std::move(text);
-        else if (suffix == 'd') entry.description = std::move(text);
+        if (suffix == "t" || suffix == "title") entry.title = std::move(text);
+        else if (suffix == "d" || suffix == "desc") entry.description = std::move(text);
         else {
-            const std::string label(1, suffix);
+            const std::string label(suffix);
             auto it = std::lower_bound(entry.options.begin(), entry.options.end(), label,
                                        [](const auto& item, const auto& value) { return item.suffix < value; });
             if (it != entry.options.end() && it->suffix == label) it->text = std::move(text);
             else entry.options.insert(it, EventOption{label, std::move(text)});
         }
     }
+}
+
+void apply_translations(EventGraph& graph, const Translations& translations, EventLibrary& library) {
+    graph.focus_names.clear();
+    for (const auto& [id, _] : graph.focus_events) {
+        const auto& text = translations.at(id);
+        if (!text.empty()) graph.focus_names.emplace(id, text);
+    }
+    // Triggered variants depend on runtime state. Prefer the first available script key.
+    auto first = [&](const auto& keys, std::string& field) {
+        for (const auto& key : keys) {
+            const auto& text = translations.at(key);
+            if (!text.empty()) { field = text; break; }
+        }
+    };
+    for (const auto& [id, keys] : graph.text_keys) {
+        auto& event = library[id];
+        event.id = id;
+        first(keys.titles, event.title);
+        first(keys.descriptions, event.description);
+        std::vector<EventOption> options;
+        for (const auto& key : keys.options) {
+            const auto& text = translations.at(key);
+            // A blank replacement preserves this button rather than shifting later options.
+            options.push_back({key.substr(key.rfind('.') + 1), text});
+        }
+        if (!options.empty()) event.options = std::move(options);
+        if (event.title.empty() && event.description.empty() && event.options.empty()) library.erase(id);
+    }
+}
+}
+
+void parse_localisation(std::istream& input, EventLibrary& library) {
+    Translations translations;
+    parse_lines(input, library, translations);
 }
 
 bool scan_localisation_file(const fs::path& path, EventLibrary& library) {
@@ -128,17 +174,27 @@ bool scan_localisation_file(const fs::path& path, EventLibrary& library) {
     return !input.bad();
 }
 
-EventLibrary scan_game_localisation(const fs::path& game, const fs::path& mods) {
+EventLibrary scan_game_localisation(const fs::path& game, const fs::path& mods, EventGraph* graph) {
     EventLibrary library;
-    if (!game.empty()) scan_tree(game / "localisation" / "simp_chinese", library, true);
+    Translations translations;
+    if (graph) {
+        for (const auto& [id, _] : graph->focus_events) translations.try_emplace(id);
+        for (const auto& [id, keys] : graph->text_keys) {
+            for (const auto& key : keys.titles) translations.try_emplace(key);
+            for (const auto& key : keys.descriptions) translations.try_emplace(key);
+            for (const auto& key : keys.options) translations.try_emplace(key);
+        }
+    }
+    if (!game.empty()) scan_tree(game / "localisation" / "simp_chinese", library, translations);
     if (!mods.empty()) {
         std::error_code error;
         std::vector<fs::path> folders;
         for (fs::directory_iterator it(mods, error), end; !error && it != end; it.increment(error))
             if (it->is_directory() && !it->is_symlink()) folders.push_back(it->path());
         std::sort(folders.begin(), folders.end());
-        for (const auto& mod : folders) scan_tree(mod / "localisation" / "simp_chinese", library, false);
+        for (const auto& mod : folders) scan_tree(mod / "localisation" / "simp_chinese", library, translations);
     }
+    if (graph) apply_translations(*graph, translations, library);
     return library;
 }
 

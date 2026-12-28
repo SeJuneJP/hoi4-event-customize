@@ -19,6 +19,7 @@ let savingSlots = '';
 let failureTimer;
 let confirmResolve;
 let captureSignature = '';
+let upcomingSignature = '';
 let searchTimer;
 let searchCancellation;
 let presetsLoaded = false;
@@ -361,8 +362,9 @@ function showPanel(name) {
   });
 }
 
+const intelTabs = [...document.querySelectorAll('[data-intel]')].map(tab => tab.dataset.intel);
 function switchIntel(name) {
-  for (const id of ['capture', 'library', 'presets']) {
+  for (const id of intelTabs) {
     $(`${id}-panel`).hidden = id !== name;
     $(`tab-${id}`).setAttribute('aria-selected', String(id === name));
     $(`tab-${id}`).tabIndex = id === name ? 0 : -1;
@@ -372,11 +374,11 @@ function switchIntel(name) {
 document.querySelectorAll('[data-intel]').forEach(tab => {
   tab.addEventListener('click', () => switchIntel(tab.dataset.intel));
   tab.addEventListener('keydown', event => {
-    const names = ['capture', 'library', 'presets'];
+    const names = intelTabs;
     if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
-    const name = event.key === 'Home' ? names[0] : event.key === 'End' ? names[2]
-      : names[(names.indexOf(tab.dataset.intel) + (event.key === 'ArrowLeft' ? 2 : 1)) % 3];
+    const name = event.key === 'Home' ? names[0] : event.key === 'End' ? names.at(-1)
+      : names[(names.indexOf(tab.dataset.intel) + (event.key === 'ArrowLeft' ? names.length - 1 : 1)) % names.length];
     switchIntel(name);
     $(`tab-${name}`).focus();
   });
@@ -398,18 +400,79 @@ function eventOptions(item) {
     ? item.options.map(option => typeof option === 'string' ? option : String(option?.text ?? '')) : [];
 }
 
-function loadEvent(item, index) {
-  slots[index] = {
-    ...fresh(), enabled: true, edit_style: 'hybrid',
-    match_event_id: String(item.id || item.event_id || ''),
+function eventContent(item) {
+  return {
     window_type: item.window_type === 'news' || item.window_type === 1 ? 'news' : 'country',
     title: String(item.title || ''), desc: String(item.desc || item.description || ''),
     options: eventOptions(item).slice(0, 4),
   };
+}
+
+async function loadEvent(item, index) {
+  const previous = slots[index];
+  if (JSON.stringify(previous) !== JSON.stringify(fresh())
+    && !(await confirmAction(`载入到槽位 ${index + 1} 微调`, '将替换此槽位的本机草稿。'))) return;
+  slots[index] = {
+    ...fresh(), ...eventContent(item), enabled: true, edit_style: 'hybrid',
+    match_event_id: String(item.id || item.event_id || ''),
+    target_scope: previous.target_scope,
+  };
   selectSlot(index);
   showPanel('workspace');
   markDirty();
-  notice(`已载入槽位 ${index + 1}`);
+  $('title').focus();
+  notice(`已将「${displayTitle(current().title) || current().match_event_id}」载入槽位 ${index + 1}，改几个字即可同步整蛊`);
+}
+
+function eventActions(item, captured = false) {
+  const actions = node('div', 'event-actions');
+  slots.forEach((_, index) => {
+    const choose = button(index === 0 ? '槽位 1 微调' : `槽位 ${index + 1}`, () => loadEvent(item, index));
+    choose.title = `载入到槽位 ${index + 1} 微调`;
+    actions.append(choose);
+  });
+  if (captured) actions.append(button('热更新当前已打开弹窗', () => {
+    sendCommand('/api/hot_patch', '已用当前槽位提交热更新').catch(error => notice(error.message, true));
+  }, 'ghost', 'bolt'));
+  else {
+    const fire = button('提前发', async () => {
+      fire.disabled = true;
+      try {
+        const result = await api('/api/fire_upcoming', { ...eventContent(item), target_scope: current().target_scope });
+        showBridge(result, `已提交提前发送「${displayTitle(item.title || item.id)}」`);
+      } catch (error) { notice(error.message, true); }
+      finally { fire.disabled = false; }
+    }, 'early-fire', 'bolt');
+    fire.disabled = !item.title;
+    fire.title = item.title ? '按当前槽位的生效范围立即发送，不改变原排期' : '未找到原标题，请先载入槽位补充标题';
+    actions.append(fire);
+  }
+  return actions;
+}
+
+function upcomingCard(item, index) {
+  const card = node('article', 'upcoming-card');
+  const meta = node('div', 'upcoming-meta');
+  if (!index) meta.append(node('strong', '', item.source === 'delayed' ? '下一个即将弹出' : '下一条预测'));
+  meta.append(node('span', 'source', item.source_label),
+    node('span', '', [item.window_type === 'news' ? '新闻' : '国家', item.country_tag, item.id].filter(Boolean).join(' · ')));
+  card.append(meta, node('h3', '', displayTitle(item.title || '未找到原标题')));
+  if (item.desc) card.append(node('p', '', item.desc));
+  const chips = node('ul', 'option-chips');
+  eventOptions(item).forEach((option, i) => chips.append(node('li', '', option || `按钮 ${i + 1} · 未翻译`)));
+  if (chips.children.length) card.append(chips);
+  card.append(eventActions(item));
+  return card;
+}
+
+function renderUpcoming(rows) {
+  if (!Array.isArray(rows)) return;
+  const signature = JSON.stringify(rows);
+  if (signature === upcomingSignature) return;
+  upcomingSignature = signature;
+  $('upcoming-number').textContent = `${rows.length} 条待弹出`;
+  $('upcoming').replaceChildren(...(rows.length ? rows.map(upcomingCard)
+    : [empty('next', '当前暂无待触发排期事件', '在游戏里选择一个国策或推进游戏时间，即将弹出的事件会自动出现在这里；也可先在「事件库搜索」中挑选历史事件。')]));
 }
 
 function eventCard(item, captured = false, open = false) {
@@ -423,22 +486,7 @@ function eventCard(item, captured = false, open = false) {
   const options = node('ol');
   for (const option of eventOptions(item)) options.append(node('li', '', option));
   if (options.children.length) body.append(options);
-  const actions = node('div', 'event-actions');
-  slots.forEach((_, index) => {
-    const choose = button(`槽位 ${index + 1}`, () => {
-      if (slots[index].title || slots[index].desc || slots[index].patch_rules.length) {
-        confirmAction(`载入到槽位 ${index + 1} 微调`, '将替换此槽位的本机草稿。')
-          .then(ok => { if (ok) loadEvent(item, index); });
-      } else loadEvent(item, index);
-    });
-    choose.title = `载入到槽位 ${index + 1} 微调`;
-    choose.setAttribute('aria-label', choose.title);
-    actions.append(choose);
-  });
-  if (captured) actions.append(button('热更新当前已打开弹窗', () => {
-    sendCommand('/api/hot_patch', '已用当前槽位提交热更新').catch(error => notice(error.message, true));
-  }, 'ghost', 'bolt'));
-  body.append(actions);
+  body.append(eventActions(item, captured));
   details.append(summary, body);
   return details;
 }
@@ -702,11 +750,13 @@ go('copy-lan', async () => {
 });
 
 function receive(data) {
-  if (Array.isArray(data.slots) && data.slots.length === 3 && !dirty && !savingSlots
-    && JSON.stringify(data.slots) !== JSON.stringify(slots)) {
-    slots = presetSlots(data.slots);
-    renderQueue();
-    renderEditor();
+  if (Array.isArray(data.slots) && data.slots.length === 3 && !dirty && !savingSlots) {
+    const incoming = presetSlots(data.slots);
+    if (JSON.stringify(incoming) !== JSON.stringify(slots)) {
+      slots = incoming;
+      renderQueue();
+      renderEditor();
+    }
   }
   if (typeof data.global_enabled === 'boolean') $('global-enabled').checked = data.global_enabled;
   const stat = data.status || {};
@@ -725,6 +775,7 @@ function receive(data) {
   const queued = stat.sync_queue_size ?? stat.sync_queue_remaining ?? stat.sync_remaining ?? 0;
   $('sync-state').textContent = queued > 0 ? `同步剩余 ${queued}` : '同步待命';
   renderCaptures(data.captured);
+  renderUpcoming(data.upcoming);
   if (data.lan) renderLan(data.lan);
 }
 
@@ -732,9 +783,10 @@ document.querySelectorAll('.local-only').forEach(element => { element.hidden = !
 renderQueue();
 renderEditor();
 renderCaptures([]);
+renderUpcoming([]);
 lookup();
-switchIntel('capture');
-showPanel('workspace');
+switchIntel('upcoming');
+showPanel('intel');
 api('/api/state').then(receive).catch(error => notice(error.message, true));
 const stream = new EventSource('/api/events');
 stream.onmessage = event => {
